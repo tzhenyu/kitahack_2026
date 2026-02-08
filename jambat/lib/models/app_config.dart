@@ -4,8 +4,14 @@ class AppConfig {
   final String? lastMode;
   final DateTime? accountCreatedAt;
   final bool? isNewUser;
+  final String? parentPin;
 
-  AppConfig({this.lastMode, this.accountCreatedAt, this.isNewUser});
+  AppConfig({
+    this.lastMode,
+    this.accountCreatedAt,
+    this.isNewUser,
+    this.parentPin,
+  });
 
   factory AppConfig.fromMap(Map<String, dynamic>? map) {
     if (map == null) return AppConfig();
@@ -22,6 +28,7 @@ class AppConfig {
       lastMode: map['last_mode'] as String?,
       accountCreatedAt: parsed,
       isNewUser: map['is_new_user'] as bool?,
+      parentPin: map['parent_pin'] as String?,
     );
   }
 
@@ -30,5 +37,6 @@ class AppConfig {
     if (accountCreatedAt != null)
       'account_created_at': Timestamp.fromDate(accountCreatedAt!),
     if (isNewUser != null) 'is_new_user': isNewUser,
+    if (parentPin != null) 'parent_pin': parentPin,
   };
 }

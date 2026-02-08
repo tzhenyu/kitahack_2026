@@ -27,7 +27,9 @@ class LoginViewModel extends ChangeNotifier {
 
   void _checkInitialState() {
     if (authRepository.currentUser != null) {
-      Logger.info('LoginViewModel: Persistent user found: ${authRepository.currentUser?.email}');
+      Logger.info(
+        'LoginViewModel: Persistent user found: ${authRepository.currentUser?.email}',
+      );
     } else {
       _isLoading = false;
     }

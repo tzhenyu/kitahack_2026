@@ -1,9 +1,17 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
     show kDebugMode, kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:provider/provider.dart';
 import 'firebase_options.dart';
+import 'repositories/auth_repository.dart';
+import 'repositories/firebase_auth_repository.dart';
+import 'repositories/config_repository.dart';
+import 'repositories/firestore_config_repository.dart';
+import 'view_models/login_view_model.dart';
+import 'view_models/settings_view_model.dart';
 import 'screens/login_screen.dart';
 import 'screens/pin_screen.dart';
 import 'screens/pin_setup_screen.dart';
@@ -12,7 +20,7 @@ import 'screens/child_home.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/child_select.dart';
 import 'screens/detach_screen.dart';
-// auth service imported where needed in screens
+import 'services/logger_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,10 +31,34 @@ Future<void> main() async {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       host = '10.0.2.2'; // Android emulator -> host machine
     }
+    Logger.info('Connecting to Firebase Emulators at $host...');
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+    await FirebaseAuth.instance.useAuthEmulator(host, 9099);
   }
 
-  runApp(const MyApp());
+  runApp(
+    MultiProvider(
+      providers: [
+        // Repositories
+        Provider<AuthRepository>(create: (_) => FirebaseAuthRepository()),
+        Provider<ConfigRepository>(create: (_) => FirestoreConfigRepository()),
+        // ViewModels
+        ChangeNotifierProvider<LoginViewModel>(
+          create: (context) => LoginViewModel(
+            authRepository: context.read<AuthRepository>(),
+            configRepository: context.read<ConfigRepository>(),
+          ),
+        ),
+        ChangeNotifierProvider<SettingsViewModel>(
+          create: (context) => SettingsViewModel(
+            authRepository: context.read<AuthRepository>(),
+            configRepository: context.read<ConfigRepository>(),
+          ),
+        ),
+      ],
+      child: const MyApp(),
+    ),
+  );
 }
 
 class MyApp extends StatelessWidget {
