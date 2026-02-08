@@ -44,6 +44,7 @@ dependencies:
   # workmanager: ^0.6.0  # add when ready
   crypto: ^3.0.2
   http: ^1.1.0
+  provider: ^6.1.5+1
 
 dev_dependencies:
   flutter_test:
