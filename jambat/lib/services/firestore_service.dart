@@ -1,37 +1,58 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/app_config.dart';
 import '../models/child_profile.dart';
+import 'logger_service.dart';
 
 class FirestoreService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   Future<AppConfig?> getAppConfig(String uid) async {
-    final doc = await _db
-        .collection('users')
-        .doc(uid)
-        .collection('settings')
-        .doc('app_config')
-        .get();
-    if (!doc.exists) return null;
-    return AppConfig.fromMap(doc.data());
+    try {
+      Logger.info('Firestore: fetching app_config for $uid');
+      final doc = await _db
+          .collection('users')
+          .doc(uid)
+          .collection('settings')
+          .doc('app_config')
+          .get();
+      if (!doc.exists) {
+        Logger.info('Firestore: app_config not found');
+        return null;
+      }
+      Logger.success('Firestore: app_config found');
+      return AppConfig.fromMap(doc.data());
+    } catch (e, stack) {
+      Logger.error('Firestore: getAppConfig Error', e, stack);
+      rethrow;
+    }
   }
 
   Future<void> setAppConfig(String uid, AppConfig config) async {
-    final ref = _db
-        .collection('users')
-        .doc(uid)
-        .collection('settings')
-        .doc('app_config');
-    final Map<String, dynamic> data = {};
-    if (config.lastMode != null) data['last_mode'] = config.lastMode;
-    if (config.isNewUser != null) data['is_new_user'] = config.isNewUser;
-    if (config.accountCreatedAt != null) {
-      data['account_created_at'] = Timestamp.fromDate(config.accountCreatedAt!);
-    } else {
-      // if not provided, set server timestamp (useful for initial creation)
-      data['account_created_at'] = FieldValue.serverTimestamp();
+    try {
+      Logger.info('Firestore: setting app_config for $uid');
+      final ref = _db
+          .collection('users')
+          .doc(uid)
+          .collection('settings')
+          .doc('app_config');
+      final Map<String, dynamic> data = {};
+      if (config.lastMode != null) data['last_mode'] = config.lastMode;
+      if (config.isNewUser != null) data['is_new_user'] = config.isNewUser;
+      if (config.parentPin != null) data['parent_pin'] = config.parentPin;
+      if (config.accountCreatedAt != null) {
+        data['account_created_at'] = Timestamp.fromDate(
+          config.accountCreatedAt!,
+        );
+      } else {
+        // if not provided, set server timestamp (useful for initial creation)
+        data['account_created_at'] = FieldValue.serverTimestamp();
+      }
+      await ref.set(data, SetOptions(merge: true));
+      Logger.success('Firestore: app_config saved');
+    } catch (e, stack) {
+      Logger.error('Firestore: setAppConfig Error', e, stack);
+      rethrow;
     }
-    await ref.set(data, SetOptions(merge: true));
   }
 
   Future<String> createChildProfile(

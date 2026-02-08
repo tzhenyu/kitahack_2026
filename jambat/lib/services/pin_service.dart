@@ -6,6 +6,10 @@ class PinService {
   static const _key = 'parent_pin';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
+  String createHash(String pin) {
+    return _hash(pin);
+  }
+
   String _hash(String pin) {
     final bytes = utf8.encode(pin);
     return sha256.convert(bytes).toString();
@@ -25,6 +29,10 @@ class PinService {
   Future<bool> hasPin() async {
     final stored = await _storage.read(key: _key);
     return stored != null;
+  }
+
+  Future<String?> getStoredHash() async {
+    return await _storage.read(key: _key);
   }
 
   Future<void> deletePin() async {
