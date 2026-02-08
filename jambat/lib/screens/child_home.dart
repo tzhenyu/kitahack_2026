@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
 import '../services/auth_service.dart';
-import '../models/app_config.dart';
+import '../view_models/settings_view_model.dart';
 
 class ChildHome extends StatefulWidget {
   const ChildHome({super.key});
@@ -24,29 +25,20 @@ class _ChildHomeState extends State<ChildHome> {
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     _childId = args == null ? null : args['childId'] as String?;
     _loadSessions();
-    // persist last_mode = 'child' when this screen is opened
     _persistChildMode();
   }
 
   Future<void> _persistChildMode() async {
-    final user = _auth.currentUser;
-    if (user == null) return;
-    try {
-      await _fs.setAppConfig(
-        user.uid,
-        AppConfig(lastMode: 'child', isNewUser: null, accountCreatedAt: null),
-      );
-    } catch (_) {
-      // ignore
-    }
+    final viewModel = context.read<SettingsViewModel>();
+    await viewModel.switchToChildMode();
   }
 
   Future<void> _loadSessions() async {
     final user = _auth.currentUser;
     if (user == null || _childId == null) {
-      setState(() {
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() => _loading = false);
+      }
       return;
     }
     if (!mounted) return;
@@ -57,10 +49,11 @@ class _ChildHomeState extends State<ChildHome> {
       if (!mounted) return;
       setState(() => _sessions = list);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         messenger.showSnackBar(
           SnackBar(content: Text('Failed to load sessions: $e')),
         );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -75,28 +68,8 @@ class _ChildHomeState extends State<ChildHome> {
           IconButton(
             tooltip: 'Switch to Parent Mode',
             icon: const Icon(Icons.switch_left),
-            onPressed: () async {
-              final messenger = ScaffoldMessenger.of(context);
-              final navigator = Navigator.of(context);
-              final user = _auth.currentUser;
-              if (user != null) {
-                try {
-                  await _fs.setAppConfig(
-                    user.uid,
-                    AppConfig(
-                      lastMode: 'parent',
-                      isNewUser: null,
-                      accountCreatedAt: null,
-                    ),
-                  );
-                } catch (e) {
-                  messenger.showSnackBar(
-                    SnackBar(content: Text('Failed to switch mode: $e')),
-                  );
-                  return;
-                }
-              }
-              navigator.pushReplacementNamed('/parent');
+            onPressed: () {
+              Navigator.pushNamed(context, '/pin');
             },
           ),
         ],
@@ -125,28 +98,10 @@ class _ChildHomeState extends State<ChildHome> {
                           itemBuilder: (context, i) {
                             final s = _sessions[i];
                             return ListTile(
-                              title: Text(s['title'] as String? ?? 'Session'),
-                              subtitle: Text(s['content'] as String? ?? ''),
-                              onTap: () {
-                                // For now, just show a dialog; actual game UI is separate.
-                                showDialog(
-                                  context: context,
-                                  builder: (_) => AlertDialog(
-                                    title: Text(
-                                      s['title'] as String? ?? 'Session',
-                                    ),
-                                    content: Text(
-                                      s['content'] as String? ?? '',
-                                    ),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () => Navigator.pop(context),
-                                        child: const Text('Close'),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              },
+                              title: Text(
+                                s['venue_type'] as String? ?? 'Session',
+                              ),
+                              subtitle: Text(s['status'] as String? ?? ''),
                             );
                           },
                         ))),

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../models/app_config.dart';
+import '../view_models/login_view_model.dart';
 
 class ParentHome extends StatelessWidget {
   const ParentHome({super.key});
@@ -9,12 +11,42 @@ class ParentHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Parent Home')),
+      appBar: AppBar(
+        title: const Text('Parent Home'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.logout),
+            onPressed: () async {
+              final viewModel = context.read<LoginViewModel>();
+              await viewModel.signOut();
+              if (context.mounted) {
+                Navigator.pushReplacementNamed(context, '/');
+              }
+            },
+            tooltip: 'Logout',
+          ),
+        ],
+      ),
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text('Parent dashboard placeholder'),
+            const SizedBox(height: 12),
+            ElevatedButton.icon(
+              onPressed: () {
+                // Placeholder for Chatbot
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Chatbot coming soon!')),
+                );
+              },
+              icon: const Icon(Icons.chat),
+              label: const Text('Open Chatbot'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.blueAccent,
+                foregroundColor: Colors.white,
+              ),
+            ),
             const SizedBox(height: 12),
             ElevatedButton(
               onPressed: () => Navigator.pushNamed(context, '/pin_setup'),
