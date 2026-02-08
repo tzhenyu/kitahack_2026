@@ -12,6 +12,10 @@
     # pkgs.nodejs_20
     # pkgs.nodePackages.nodemon
     pkgs.flutter
+    # Android SDK and tools for emulator support
+    pkgs.androidsdk
+    pkgs.androidsdk.platform-tools
+    pkgs.androidsdk.build-tools
   ];
 
   # Sets environment variables in the workspace
