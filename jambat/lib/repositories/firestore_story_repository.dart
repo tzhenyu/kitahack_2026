@@ -195,6 +195,11 @@ class FirestoreStoryRepository implements StoryRepository {
         }
       }
 
+      // Validate the story data before saving
+      _validateStoryDataForFirestore(storyMap);
+      
+      Logger.info('Story data validated, writing to Firestore...');
+
       await _firestore
           .collection('users')
           .doc(parentUid)
@@ -204,9 +209,55 @@ class FirestoreStoryRepository implements StoryRepository {
           .doc(story.id)
           .set(storyMap);
 
-      Logger.info('Story cached successfully');
+      Logger.success('Story cached successfully');
     } catch (e) {
       Logger.error('Failed to cache story: $e');
+      rethrow; // Rethrow so the caller can handle it
+    }
+  }
+
+  /// Validates that the story data structure is compatible with Firestore.
+  /// 
+  /// Checks for problematic nested structures that Firestore cannot serialize.
+  void _validateStoryDataForFirestore(Map<String, dynamic> data) {
+    // Check for outline field (should not be present)
+    if (data.containsKey('outline')) {
+      Logger.warning(
+        'WARNING: Story contains outline field - this may cause Firestore serialization errors',
+      );
+    }
+
+    // Validate pages structure
+    if (data['pages'] is List) {
+      final pages = data['pages'] as List;
+      for (int i = 0; i < pages.length; i++) {
+        if (pages[i] is Map) {
+          final page = pages[i] as Map<String, dynamic>;
+          if (page.containsKey('outline')) {
+            throw Exception(
+              'Page $i contains nested outline - this will cause Firestore serialization errors',
+            );
+          }
+        }
+      }
+    }
+
+    // Check metadata for problematic nested arrays
+    if (data['metadata'] is Map) {
+      final metadata = data['metadata'] as Map<String, dynamic>;
+      for (final entry in metadata.entries) {
+        if (entry.value is List) {
+          final list = entry.value as List;
+          // Allow simple lists but warn about complex nested structures
+          for (final item in list) {
+            if (item is Map && item.length > 10) {
+              Logger.warning(
+                'Metadata field "${entry.key}" contains larger nested objects',
+              );
+            }
+          }
+        }
+      }
     }
   }
 

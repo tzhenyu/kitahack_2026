@@ -71,7 +71,8 @@ class StoryModel {
     'priority': priority,
     if (createdAt != null) 'created_at': Timestamp.fromDate(createdAt!),
     if (generatedAt != null) 'generated_at': Timestamp.fromDate(generatedAt!),
-    if (outline != null) 'outline': outline!.toMap(),
+    // Note: outline is excluded from Firestore storage to avoid nested array issues
+    // The outline has already been used to generate the narrative and images
   };
 
   int get pageCount => pages.length;
