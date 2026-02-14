@@ -6,7 +6,7 @@ import '../services/logger_service.dart';
 /// Fallback story repository for graceful degradation when AI generation fails
 class FallbackStoryRepository {
   /// Generate a hardcoded fallback story for when Gemini API is unavailable
-  /// 
+  ///
   /// Creates a complete StoryModel without an outline field for backward compatibility.
   /// The outline field defaults to null, allowing old story loading logic to work unchanged.
   /// Fallback stories are marked with metadata['fallback'] = true for identification.
