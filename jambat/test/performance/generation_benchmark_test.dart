@@ -86,7 +86,8 @@ void main() {
         const sequentialBatch1 = 25;
         const sequentialBatch2 = 25;
         const sequentialAudio = 20;
-        const sequentialTotal = sequentialNarrative +
+        const sequentialTotal =
+            sequentialNarrative +
             sequentialBatch1 +
             sequentialBatch2 +
             sequentialAudio; // 80s
@@ -177,15 +178,17 @@ void main() {
 
         final batch1TimeSmall = (pagesSmallGlitch ~/ 2) * imagesPerPage;
         final batch2TimeSmall = ((pagesSmallGlitch + 1) ~/ 2) * imagesPerPage;
-        final parallelTimeSmall = [batch1TimeSmall, batch2TimeSmall].reduce(
-          (a, b) => a > b ? a : b,
-        );
+        final parallelTimeSmall = [
+          batch1TimeSmall,
+          batch2TimeSmall,
+        ].reduce((a, b) => a > b ? a : b);
 
         final batch1TimeLarge = (pagesBigStory ~/ 2) * imagesPerPage;
         final batch2TimeLarge = ((pagesBigStory + 1) ~/ 2) * imagesPerPage;
-        final parallelTimeLarge = [batch1TimeLarge, batch2TimeLarge].reduce(
-          (a, b) => a > b ? a : b,
-        );
+        final parallelTimeLarge = [
+          batch1TimeLarge,
+          batch2TimeLarge,
+        ].reduce((a, b) => a > b ? a : b);
 
         // Small story parallelization
         expect(parallelTimeSmall, equals(15)); // max(12.5, 12.5) ≈ 15
@@ -244,7 +247,8 @@ void main() {
             (imagesCount * urlSizePerByte) / 1024; // Convert to KB
 
         // Streaming uses 500x less memory
-        final memoryReduction = collectedMemoryMegabyte * 1024 / streamedMemoryKilobyte;
+        final memoryReduction =
+            collectedMemoryMegabyte * 1024 / streamedMemoryKilobyte;
         expect(memoryReduction, greaterThan(100));
       });
     });
@@ -288,27 +292,36 @@ void main() {
         const phase1Max = 12;
         const degradedPhase1 = 15; // Hypothetical regression
 
-        expect(degradedPhase1, greaterThan(phase1Max),
-            reason:
-                'Regression detected: Phase 1 should not exceed $phase1Max seconds');
+        expect(
+          degradedPhase1,
+          greaterThan(phase1Max),
+          reason:
+              'Regression detected: Phase 1 should not exceed $phase1Max seconds',
+        );
       });
 
       test('identifies if phase 2 exceeds 52 seconds', () {
         const phase2Max = 52;
         const degradedPhase2 = 65; // Hypothetical regression
 
-        expect(degradedPhase2, greaterThan(phase2Max),
-            reason:
-                'Regression detected: Phase 2 should not exceed $phase2Max seconds');
+        expect(
+          degradedPhase2,
+          greaterThan(phase2Max),
+          reason:
+              'Regression detected: Phase 2 should not exceed $phase2Max seconds',
+        );
       });
 
       test('identifies if total exceeds 65 seconds', () {
         const totalMax = 65;
         const degradedTotal = 85; // Hypothetical regression
 
-        expect(degradedTotal, greaterThan(totalMax),
-            reason:
-                'Regression detected: Total should not exceed $totalMax seconds');
+        expect(
+          degradedTotal,
+          greaterThan(totalMax),
+          reason:
+              'Regression detected: Total should not exceed $totalMax seconds',
+        );
       });
 
       test('speedup should be at least 1.4x (40 percent faster)', () {
@@ -318,9 +331,12 @@ void main() {
 
         final actualSpeedup = sequentialBaseline / parallelTarget;
 
-        expect(actualSpeedup, greaterThanOrEqualTo(minSpeedup),
-            reason:
-                'Performance regression: speedup ${actualSpeedup.toStringAsFixed(2)}x is less than minimum ${minSpeedup}x');
+        expect(
+          actualSpeedup,
+          greaterThanOrEqualTo(minSpeedup),
+          reason:
+              'Performance regression: speedup ${actualSpeedup.toStringAsFixed(2)}x is less than minimum ${minSpeedup}x',
+        );
       });
     });
   });

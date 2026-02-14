@@ -21,19 +21,17 @@ void main() {
             {
               'page_number': 1,
               'narrative': 'In a beautiful garden, flowers bloomed...',
-              'image_url': 'gs://bucket/old-story/page-1.jpg'
+              'image_url': 'gs://bucket/old-story/page-1.jpg',
             },
             {
               'page_number': 2,
               'narrative': 'The sun set over the garden...',
-              'image_url': 'gs://bucket/old-story/page-2.jpg'
-            }
+              'image_url': 'gs://bucket/old-story/page-2.jpg',
+            },
           ],
           'session_type': 'storybook',
           'ready': true,
-          'metadata': {
-            'created_before_outline_phase': true
-          },
+          'metadata': {'created_before_outline_phase': true},
           // Note: NO 'outline' field
         };
 
@@ -81,8 +79,8 @@ void main() {
             {
               'page_number': 1,
               'narrative': 'Once upon a time...',
-              'image_url': 'gs://bucket/story-xyz789/1.jpg'
-            }
+              'image_url': 'gs://bucket/story-xyz789/1.jpg',
+            },
           ],
           'session_type': 'storybook',
           'ready': true,
@@ -143,13 +141,9 @@ void main() {
           'id': 'old-1',
           'title': 'Old Story',
           'pages': [
-            {
-              'page_number': 1,
-              'narrative': 'Text',
-              'image_url': 'gs://url'
-            }
+            {'page_number': 1, 'narrative': 'Text', 'image_url': 'gs://url'},
           ],
-          'metadata': {'is_old': true}
+          'metadata': {'is_old': true},
         };
 
         // New story format (simplified)
@@ -166,9 +160,9 @@ void main() {
           ],
           'outline': {
             'characters': ['Ali', 'Owl'],
-            'art_style': 'watercolor'
+            'art_style': 'watercolor',
           },
-          'metadata': {'is_new': true}
+          'metadata': {'is_new': true},
         };
 
         // Both formats should be recognizable
@@ -189,19 +183,19 @@ void main() {
             {
               'page_number': 1,
               'narrative': 'Story content here...',
-              'image_url': 'gs://bucket/story-old-001/page-1.jpg'
+              'image_url': 'gs://bucket/story-old-001/page-1.jpg',
             },
             {
               'page_number': 2,
               'narrative': 'More story content...',
-              'image_url': 'gs://bucket/story-old-001/page-2.jpg'
-            }
+              'image_url': 'gs://bucket/story-old-001/page-2.jpg',
+            },
           ],
           'session_type': 'storybook',
           'ready': true,
           'metadata': {
             'version': 1, // Old version
-            'generation_method': 'legacy_sequential'
+            'generation_method': 'legacy_sequential',
           },
           'created_at': '2024-01-01T00:00:00Z',
         };
@@ -219,7 +213,7 @@ void main() {
           'id': 'story-123',
           'title': 'Tale',
           'pages': [
-            {'page_number': 1, 'narrative': 'Text'}
+            {'page_number': 1, 'narrative': 'Text'},
           ],
         };
 
@@ -233,14 +227,14 @@ void main() {
                 'page_number': 1,
                 'summary': 'Generated retroactively',
                 'image_description': 'Generated',
-                'scene_context': 'Generated'
-              }
-            ]
+                'scene_context': 'Generated',
+              },
+            ],
           },
           'metadata': {
             'enhanced_at': DateTime.now().toIso8601String(),
-            'manually_enhanced': true
-          }
+            'manually_enhanced': true,
+          },
         };
 
         expect(enhancedStory.containsKey('outline'), true);
@@ -252,12 +246,12 @@ void main() {
           'id': 'legacy-story-1',
           'title': 'Legacy Story',
           'pages': [
-            {'page_number': 1, 'narrative': 'Content'}
+            {'page_number': 1, 'narrative': 'Content'},
           ],
           'metadata': {
             'legacy': true,
-            'last_read': DateTime.now().toIso8601String()
-          }
+            'last_read': DateTime.now().toIso8601String(),
+          },
         };
 
         // Legacy stories should still be readable
@@ -278,15 +272,12 @@ void main() {
             {
               'page_number': 1,
               'narrative': 'Once upon a time in a magical land...',
-              'image_url': null // No image for fallback
-            }
+              'image_url': null, // No image for fallback
+            },
           ],
           'session_type': 'storybook',
           'ready': true,
-          'metadata': {
-            'fallback': true,
-            'reason': 'API unavailable'
-          },
+          'metadata': {'fallback': true, 'reason': 'API unavailable'},
           // No outline for fallback
         };
 
@@ -305,14 +296,14 @@ void main() {
             {
               'page_number': 1,
               'narrative': 'Quick story text...',
-              'image_url': null
-            }
+              'image_url': null,
+            },
           ],
           'session_type': 'storybook',
           'ready': true,
           'metadata': {
             'emergency': true,
-            'generated_at': DateTime.now().toIso8601String()
+            'generated_at': DateTime.now().toIso8601String(),
           },
           // No outline for emergency
         };
@@ -330,8 +321,8 @@ void main() {
           'id': 'v1-story',
           'title': 'Version 1',
           'pages': [
-            {'page_number': 1}
-          ]
+            {'page_number': 1},
+          ],
         };
 
         // Version 2: With outline
@@ -339,11 +330,9 @@ void main() {
           'id': 'v2-story',
           'title': 'Version 2',
           'pages': [
-            {'page_number': 1}
+            {'page_number': 1},
           ],
-          'outline': {
-            'characters': []
-          }
+          'outline': {'characters': []},
         };
 
         // Version detection
@@ -359,14 +348,14 @@ void main() {
           {
             'id': 'v1',
             'title': 'Old',
-            'pages': []
+            'pages': [],
             // No outline
           },
           {
             'id': 'v2',
             'title': 'New',
             'pages': [],
-            'outline': {'characters': []}
+            'outline': {'characters': []},
           },
         ];
 
@@ -392,12 +381,12 @@ void main() {
           'id': 'new-story',
           'title': 'New Story',
           'pages': [
-            {'page_number': 1, 'narrative': 'Text'}
+            {'page_number': 1, 'narrative': 'Text'},
           ],
           'outline': {
             'characters': ['Ali'],
-            'extra_field': 'new_data'
-          }
+            'extra_field': 'new_data',
+          },
         };
 
         // Old code doesn't know about outline, but can still read pages
@@ -411,15 +400,11 @@ void main() {
           'id': 'future-story',
           'title': 'Future Story',
           'pages': [
-            {'page_number': 1}
+            {'page_number': 1},
           ],
-          'outline': {
-            'characters': []
-          },
+          'outline': {'characters': []},
           'new_field_v3': 'some_data',
-          'new_field_v4': {
-            'nested': 'data'
-          }
+          'new_field_v4': {'nested': 'data'},
         };
 
         // Old code can still read basic fields

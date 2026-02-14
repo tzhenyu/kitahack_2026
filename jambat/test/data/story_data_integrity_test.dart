@@ -130,8 +130,10 @@ void main() {
           expect(char.name, isNotEmpty);
           expect(char.appearance, isNotEmpty);
           expect(char.personality, isNotEmpty);
-          expect(char.role,
-              isIn(['protagonist', 'mentor', 'antagonist', 'sidekick']));
+          expect(
+            char.role,
+            isIn(['protagonist', 'mentor', 'antagonist', 'sidekick']),
+          );
           expect(char.visualReference, isNotEmpty);
         }
       });
@@ -149,7 +151,7 @@ void main() {
         );
 
         expect(characters.length, 3);
-        
+
         // In real story, metadata['characterCount'] should match
         final metadataCharacterCount = characters.length;
         expect(metadataCharacterCount, 3);
@@ -239,7 +241,7 @@ void main() {
         );
 
         expect(pages.length, 5);
-        
+
         // In real story, metadata['pageCount'] should match
         final metadataPageCount = pages.length;
         expect(metadataPageCount, 5);
@@ -268,7 +270,8 @@ void main() {
         final outline = StoryOutline(
           id: 'alis-adventure',
           title: 'Ali\'s Magical Discovery',
-          description: 'A curious boy discovers a magical door and embarks on adventure',
+          description:
+              'A curious boy discovers a magical door and embarks on adventure',
           pages: List.generate(
             5,
             (i) => OutlinePage(
