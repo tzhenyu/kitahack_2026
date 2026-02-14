@@ -57,7 +57,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Child created: $childId')));
-      Navigator.pop(context);
+      // Use pushReplacement to ensure proper navigation and fresh state
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, '/parent');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(

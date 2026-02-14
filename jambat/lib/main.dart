@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -33,6 +34,7 @@ import 'services/storage_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await dotenv.load(fileName: '.env');
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   if (kDebugMode) {
@@ -62,7 +64,10 @@ Future<void> main() async {
     defaultValue: '',
   );
   if (apiKey.isEmpty) {
-    apiKey = Platform.environment['GEMINI_API_KEY'] ?? 'YOUR_API_KEY';
+    apiKey =
+        dotenv.env['GEMINI_API_KEY'] ??
+        Platform.environment['GEMINI_API_KEY'] ??
+        'YOUR_API_KEY';
   }
 
   if (apiKey == 'YOUR_API_KEY') {
@@ -77,7 +82,10 @@ Future<void> main() async {
     defaultValue: '',
   );
   if (imageApiKey1.isEmpty) {
-    imageApiKey1 = Platform.environment['IMAGEN_API_KEY_1'] ?? '';
+    imageApiKey1 =
+        dotenv.env['IMAGEN_API_KEY_1'] ??
+        Platform.environment['IMAGEN_API_KEY_1'] ??
+        '';
   }
 
   String imageApiKey2 = const String.fromEnvironment(
@@ -85,7 +93,10 @@ Future<void> main() async {
     defaultValue: '',
   );
   if (imageApiKey2.isEmpty) {
-    imageApiKey2 = Platform.environment['IMAGEN_API_KEY_2'] ?? '';
+    imageApiKey2 =
+        dotenv.env['IMAGEN_API_KEY_2'] ??
+        Platform.environment['IMAGEN_API_KEY_2'] ??
+        '';
   }
 
   // Log key setup status

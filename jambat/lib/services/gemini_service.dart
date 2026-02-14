@@ -20,7 +20,9 @@ class GenerativeAIService {
 
   GenerativeAIService({required String apiKey, List<String>? imageApiKeys})
     : _apiKey = apiKey,
-      _imageApiKeys = imageApiKeys ?? [apiKey];
+      _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
+          ? imageApiKeys
+          : [apiKey];
 
   /// Generate story outline with character descriptions and page structure.
   ///

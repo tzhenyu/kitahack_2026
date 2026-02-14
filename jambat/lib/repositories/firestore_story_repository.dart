@@ -88,19 +88,24 @@ class FirestoreStoryRepository implements StoryRepository {
       Logger.info('Phase 2: Generating narrative, images, and audio...');
       final phase2StartTime = DateTime.now();
 
-      // Execute all three in parallel
+      // Execute all three in parallel with error handling
       final results = await Future.wait([
         _genaiService.generateStoryNarrative(outline, preferences),
         _genaiService.generateStoryImagesParallel(outline),
         _genaiService.generateAudio(outline.toSummaryText()),
-      ]);
+      ], eagerError: false).catchError(
+        (error) {
+          Logger.error('Error during parallel generation: $error');
+          return [null, [], null];
+        },
+      );
 
       final narrative = results[0] as StoryModel?;
-      final imageUrls = results[1] as List<String?>;
+      final imageUrls = (results[1] as List?)?.cast<String?>() ?? [];
       final audioUrl = results[2] as String?;
 
       if (narrative == null) {
-        Logger.warning('Narrative generation returned null');
+        Logger.error('Narrative generation failed - story generation aborted');
         return null;
       }
 
