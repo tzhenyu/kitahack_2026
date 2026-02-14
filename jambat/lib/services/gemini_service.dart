@@ -1,19 +1,571 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/story_model.dart';
 import '../models/story_page.dart';
 import '../models/preferences.dart';
+import '../models/character_description.dart';
+import '../models/outline_page.dart';
+import '../models/story_outline.dart';
 import 'logger_service.dart';
 
 class GenerativeAIService {
   final String _apiKey;
+  final List<String> _imageApiKeys;
   static const String _geminiApiUrl =
       'https://generativelanguage.googleapis.com/v1beta/models';
 
-  GenerativeAIService({required String apiKey}) : _apiKey = apiKey;
+  GenerativeAIService({
+    required String apiKey,
+    List<String>? imageApiKeys,
+  })
+      : _apiKey = apiKey,
+        _imageApiKeys = imageApiKeys ?? [apiKey];
+
+  /// Generate story outline with character descriptions and page structure.
+  ///
+  /// This creates a template for story consistency before narrative expansion.
+  /// The outline includes character details that will be used across all images.
+  Future<StoryOutline?> generateStoryOutline(
+    GamePreferences preferences, {
+    String? contextTag,
+  }) async {
+    try {
+      Logger.info('Generating story outline for ${preferences.name}...');
+
+      final prompt = _buildOutlinePrompt(preferences, contextTag);
+      final response = await http.post(
+        Uri.parse(
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt},
+              ],
+            },
+          ],
+          'generationConfig': {
+            'temperature': 0.7,
+            'topP': 0.95,
+            'maxOutputTokens': 2048,
+          },
+        }),
+      );
+
+      if (response.statusCode != 200) {
+        Logger.error(
+          'Gemini API error: ${response.statusCode} - ${response.body}',
+        );
+        return null;
+      }
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final text =
+          data['candidates']?[0]?['content']?['parts']?[0]?['text']
+              as String? ??
+          '';
+
+      if (text.isEmpty) {
+        Logger.error('Empty response from Gemini outline generation');
+        return null;
+      }
+
+      // Parse the JSON response into StoryOutline
+      final outline = _parseOutlineResponse(text, preferences);
+      if (outline != null) {
+        Logger.success(
+          'Outline created with ${outline.characters.length} characters',
+        );
+      }
+      return outline;
+    } catch (e) {
+      Logger.error('Failed to generate story outline: $e');
+      return null;
+    }
+  }
+
+  /// Generate story narrative by expanding the outline into full page text.
+  ///
+  /// Uses character descriptions from outline to maintain consistency.
+  Future<StoryModel?> generateStoryNarrative(
+    StoryOutline outline,
+    GamePreferences preferences,
+  ) async {
+    try {
+      Logger.info('Generating narrative for ${outline.title}...');
+
+      final prompt = _buildNarrativePrompt(outline, preferences);
+      final response = await http.post(
+        Uri.parse(
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt},
+              ],
+            },
+          ],
+          'generationConfig': {
+            'temperature': 0.7,
+            'topP': 0.95,
+            'maxOutputTokens': 3000,
+          },
+        }),
+      );
+
+      if (response.statusCode != 200) {
+        Logger.error(
+          'Gemini API error: ${response.statusCode} - ${response.body}',
+        );
+        return null;
+      }
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final text =
+          data['candidates']?[0]?['content']?['parts']?[0]?['text']
+              as String? ??
+          '';
+
+      if (text.isEmpty) {
+        Logger.error('Empty response from Gemini narrative generation');
+        return null;
+      }
+
+      // Parse the JSON response into StoryModel
+      final story = _parseNarrativeResponse(text, outline, preferences);
+      if (story != null) {
+        Logger.success('Narrative generated for ${story.pageCount} pages');
+      }
+      return story;
+    } catch (e) {
+      Logger.error('Failed to generate story narrative: $e');
+      return null;
+    }
+  }
+
+  /// Generate images in parallel using multiple API keys for speed.
+  ///
+  /// Splits pages into 2 batches and processes them concurrently using
+  /// different API keys for parallelization. Returns images in page order.
+  Future<List<String?>> generateStoryImagesParallel(
+    StoryOutline outline,
+  ) async {
+    try {
+      Logger.info('Preparing parallel image generation...');
+
+      // Extract image descriptions in page order
+      final sortedPages = List<OutlinePage>.from(outline.pages)
+        ..sort((a, b) => a.pageNumber.compareTo(b.pageNumber));
+
+      final descriptions =
+          sortedPages.map((p) => p.imageDescription).toList();
+
+      // Validate page order
+      for (int i = 0; i < sortedPages.length; i++) {
+        if (sortedPages[i].pageNumber != i + 1) {
+          Logger.warning(
+            'Page number mismatch at index $i: expected ${i + 1}, got ${sortedPages[i].pageNumber}',
+          );
+        }
+      }
+
+      // Split into 2 batches
+      final midpoint = (descriptions.length / 2).ceil();
+      Logger.info(
+        'Splitting ${descriptions.length} pages into 2 batches: Batch 1 (${midpoint} pages), Batch 2 (${descriptions.length - midpoint} pages)',
+      );
+
+      // Generate batches in parallel
+      final results = await Future.wait([
+        _generateImageBatch(
+          descriptions.sublist(0, midpoint),
+          _imageApiKeys[0],
+          startPageNumber: 1,
+          batchName: 'Batch 1',
+          outline: outline,
+        ),
+        _generateImageBatch(
+          descriptions.sublist(midpoint),
+          _imageApiKeys.length > 1 ? _imageApiKeys[1] : _imageApiKeys[0],
+          startPageNumber: midpoint + 1,
+          batchName: 'Batch 2',
+          outline: outline,
+        ),
+      ]);
+
+      // Combine results preserving order
+      final imageUrls = [...results[0], ...results[1]];
+
+      if (imageUrls.length != descriptions.length) {
+        Logger.warning(
+          'Image count mismatch: expected ${descriptions.length}, got ${imageUrls.length}',
+        );
+      }
+
+      Logger.success(
+        'Parallel image generation complete: ${imageUrls.length} images',
+      );
+      return imageUrls;
+    } catch (e) {
+      Logger.error('Failed to generate images in parallel: $e');
+      return [];
+    }
+  }
+
+  /// Generate a batch of images sequentially within this batch.
+  ///
+  /// Processes images one at a time to preserve order within the batch.
+  /// Results are returned in the same order as input descriptions.
+  Future<List<String?>> _generateImageBatch(
+    List<String> descriptions,
+    String apiKey, {
+    required int startPageNumber,
+    required String batchName,
+    required StoryOutline outline,
+  }) async {
+    try {
+      Logger.info(
+        '$batchName: Starting generation of ${descriptions.length} images...',
+      );
+
+      final results = <String?>[];
+
+      for (int i = 0; i < descriptions.length; i++) {
+        final pageNumber = startPageNumber + i;
+        try {
+          final prompt = _buildConsistentImagePrompt(
+            descriptions[i],
+            outline,
+            pageNumber,
+          );
+
+          final imageData = await _generateSingleImage(prompt, apiKey);
+          results.add(imageData);
+
+          if (imageData != null) {
+            Logger.info(
+              '$batchName: Page $pageNumber generated successfully',
+            );
+          } else {
+            Logger.warning('$batchName: Page $pageNumber returned null');
+          }
+        } catch (e) {
+          Logger.error('$batchName: Page $pageNumber failed: $e');
+          results.add(null);
+        }
+      }
+
+      Logger.info(
+        '$batchName: Complete (${results.where((r) => r != null).length}/${descriptions.length} successful)',
+      );
+      return results;
+    } catch (e) {
+      Logger.error('$batchName: Batch processing failed: $e');
+      return List<String?>.filled(descriptions.length, null);
+    }
+  }
+
+  /// Generate a single image with consistent character descriptions.
+  Future<String?> _generateSingleImage(
+    String prompt,
+    String apiKey,
+  ) async {
+    try {
+      final response = await http.post(
+        Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict',
+        ),
+        headers: {
+          'x-goog-api-key': apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'instances': [
+            {'prompt': prompt},
+          ],
+          'parameters': {'sampleCount': 1},
+        }),
+      );
+
+      if (response.statusCode != 200) {
+        Logger.error(
+          'Imagen API error: ${response.statusCode} - ${response.body}',
+        );
+        return null;
+      }
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final predictions = data['predictions'] as List? ?? [];
+
+      if (predictions.isEmpty) {
+        Logger.error('No predictions in Imagen response');
+        return null;
+      }
+
+      final prediction = predictions[0] as Map<String, dynamic>;
+      final bytesBase64 = prediction['bytesBase64Encoded'] as String?;
+
+      if (bytesBase64 == null) {
+        Logger.error('No image data in Imagen response');
+        return null;
+      }
+
+      return bytesBase64;
+    } catch (e) {
+      Logger.error('Failed to generate single image: $e');
+      return null;
+    }
+  }
+
+  /// Build a prompt that includes character descriptions for consistency.
+  String _buildConsistentImagePrompt(
+    String sceneDescription,
+    StoryOutline outline,
+    int pageNumber,
+  ) {
+    final characterBlock = outline.characters
+        .map((c) => '${c.name}: ${c.appearance}')
+        .join('\n');
+
+    return '''${outline.artStyleInstruction}
+
+MAINTAIN THESE CHARACTERS EXACTLY (same appearance in every image):
+$characterBlock
+
+COLOR PALETTE: ${outline.colorPalette}
+
+SCENE (Page $pageNumber): $sceneDescription
+
+VISUAL SEED: ${outline.visualSeed}
+
+INSTRUCTIONS:
+- Keep character appearances IDENTICAL across all scenes
+- Use consistent art style and color palette
+- High quality children's illustration
+- No text in image
+- 16:9 aspect ratio
+''';
+  }
+
+  /// Build the prompt for story outline generation
+  String _buildOutlinePrompt(
+    GamePreferences preferences,
+    String? contextTag,
+  ) {
+    final themes = preferences.themes.join(', ');
+    final values = preferences.values?.join(', ') ?? 'kindness and courage';
+
+    return '''You are a creative children's story architect. Create a story outline for ${preferences.name}.
+
+REQUIREMENTS:
+- Language: ${preferences.motherTongue}
+- Themes: $themes
+- Values: $values
+- Difficulty: ${preferences.difficulty}
+- Pages: 5-8 pages
+${contextTag != null ? '- Context: $contextTag' : ''}
+
+RESPONSE FORMAT (MUST be valid JSON):
+{
+  "title": "Story Title",
+  "description": "One sentence summary",
+  "art_style_instruction": "Watercolor children's book illustration, bright colors, soft edges",
+  "color_palette": "warm browns, sky blue, forest green, sunset orange",
+  "characters": [
+    {
+      "name": "Character Name",
+      "appearance": "Detailed physical description including age, skin tone, hair, clothing, features",
+      "personality": "Key personality traits",
+      "role": "protagonist/mentor/sidekick/antagonist",
+      "visual_reference": "Art style notes"
+    }
+  ],
+  "pages": [
+    {
+      "page_number": 1,
+      "summary": "Brief plot summary (15-30 words)",
+      "image_description": "Detailed scene description for image generation",
+      "scene_context": "Location, time, mood"
+    }
+  ]
+}
+
+CRITICAL: Describe character appearance with EXTREME DETAIL for visual consistency.''';
+  }
+
+  /// Build the prompt for narrative expansion
+  String _buildNarrativePrompt(
+    StoryOutline outline,
+    GamePreferences preferences,
+  ) {
+    final characterBlock = outline.characters
+        .map((c) => '${c.name}: ${c.appearance}, ${c.personality}')
+        .join('\n');
+
+    final pageSummaries = outline.pages
+        .map((p) => 'Page ${p.pageNumber}: ${p.summary}')
+        .join('\n');
+
+    return '''Expand this story outline into full narrative text.
+
+OUTLINE:
+Title: ${outline.title}
+Description: ${outline.description}
+
+CHARACTERS (maintain these exactly):
+$characterBlock
+
+PAGES TO EXPAND:
+$pageSummaries
+
+INSTRUCTIONS:
+1. Expand each page summary to 50-100 words of engaging narrative
+2. Use character names and traits consistently
+3. Language: ${preferences.motherTongue}
+4. Keep age-appropriate and fun
+
+RESPONSE FORMAT (MUST be valid JSON):
+{
+  "pages": [
+    {
+      "page_number": 1,
+      "text": "Full narrative text (50-100 words)..."
+    }
+  ]
+}''';
+  }
+
+  /// Parse outline response from Gemini
+  StoryOutline? _parseOutlineResponse(
+    String response,
+    GamePreferences preferences,
+  ) {
+    try {
+      // Extract JSON from response
+      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(response);
+      if (jsonMatch == null) {
+        Logger.warning('No JSON found in outline response');
+        return null;
+      }
+
+      final jsonStr = jsonMatch.group(0)!;
+      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+
+      // Parse characters
+      final characters = <CharacterDescription>[];
+      final charactersData = decoded['characters'] as List? ?? [];
+      for (var charData in charactersData) {
+        final char = charData as Map<String, dynamic>;
+        characters.add(
+          CharacterDescription(
+            name: char['name'] as String? ?? 'Unknown',
+            appearance: char['appearance'] as String? ?? '',
+            personality: char['personality'] as String? ?? '',
+            role: char['role'] as String? ?? 'character',
+            visualReference: char['visual_reference'] as String? ?? '',
+          ),
+        );
+      }
+
+      // Parse pages
+      final pages = <OutlinePage>[];
+      final pagesData = decoded['pages'] as List? ?? [];
+      for (var pageData in pagesData) {
+        final page = pageData as Map<String, dynamic>;
+        pages.add(
+          OutlinePage(
+            pageNumber: page['page_number'] as int? ?? pages.length + 1,
+            summary: page['summary'] as String? ?? '',
+            imageDescription: page['image_description'] as String? ?? '',
+            sceneContext: page['scene_context'] as String? ?? '',
+          ),
+        );
+      }
+
+      // Generate random visual seed
+      final visualSeed = Random().nextInt(999999);
+
+      return StoryOutline(
+        id: 'outline_${DateTime.now().millisecondsSinceEpoch}',
+        title: decoded['title'] as String? ?? 'Untitled',
+        description: decoded['description'] as String? ?? '',
+        pages: pages,
+        characters: characters,
+        artStyleInstruction:
+            decoded['art_style_instruction'] as String? ?? 'children\'s book style',
+        colorPalette: decoded['color_palette'] as String? ?? 'bright colors',
+        visualSeed: visualSeed,
+        createdAt: DateTime.now(),
+      );
+    } catch (e) {
+      Logger.error('Failed to parse outline response: $e');
+      return null;
+    }
+  }
+
+  /// Parse narrative response from Gemini
+  StoryModel? _parseNarrativeResponse(
+    String response,
+    StoryOutline outline,
+    GamePreferences preferences,
+  ) {
+    try {
+      // Extract JSON from response
+      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(response);
+      if (jsonMatch == null) {
+        Logger.warning('No JSON found in narrative response');
+        return null;
+      }
+
+      final jsonStr = jsonMatch.group(0)!;
+      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+
+      final pages = <StoryPage>[];
+      final pagesData = decoded['pages'] as List? ?? [];
+
+      for (var pageData in pagesData) {
+        final page = pageData as Map<String, dynamic>;
+        pages.add(
+          StoryPage(
+            pageNumber: page['page_number'] as int? ?? pages.length + 1,
+            text: page['text'] as String? ?? '',
+            imageUrl: null, // Will be set from generated images
+            audioUrl: null, // Will be set from generated audio
+            createdAt: DateTime.now(),
+          ),
+        );
+      }
+
+      return StoryModel(
+        id: 'story_${DateTime.now().millisecondsSinceEpoch}',
+        title: outline.title,
+        description: outline.description,
+        pages: pages,
+        sessionType: 'storybook',
+        metadata: {
+          'child_id': preferences.id,
+          'generation_method': 'outline_first_parallel',
+          'outline_id': outline.id,
+        },
+        ready: false,
+        priority: 2,
+        createdAt: DateTime.now(),
+        outline: outline,
+      );
+    } catch (e) {
+      Logger.error('Failed to parse narrative response: $e');
+      return null;
+    }
+  }
 
   /// Generate story content with text and structured pages
   Future<StoryModel?> generateStoryText(
