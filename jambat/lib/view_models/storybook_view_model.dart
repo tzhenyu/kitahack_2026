@@ -121,18 +121,20 @@ class StoryViewModel extends ChangeNotifier {
 
     try {
       Logger.info('Generating new story...');
-      
+
       // Phase 1: Outline generation (happens in repository)
       _setProgressMessage('Creating story structure...');
-      
+
       // Phase 2: Parallel generation (happens in repository)
       // Update message after short delay to show phase 2
       Future.delayed(Duration(milliseconds: 500), () {
         if (_isLoading) {
-          _setProgressMessage('Generating content (narrative, images, audio)...');
+          _setProgressMessage(
+            'Generating content (narrative, images, audio)...',
+          );
         }
       });
-      
+
       var story = await _repository.generateNewStory(
         preferences,
         contextTag: contextTag,
@@ -145,7 +147,7 @@ class StoryViewModel extends ChangeNotifier {
       } else {
         // Phase 3: Finalizing (happens in repository)
         _setProgressMessage('Finalizing your story...');
-        
+
         // Cache the story
         await _repository.cacheStory(parentUid, childId, story);
         Logger.info('Story generated and cached: ${story.title}');

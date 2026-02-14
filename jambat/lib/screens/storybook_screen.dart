@@ -92,7 +92,9 @@ class _StorybookScreenState extends State<StorybookScreen> {
         body: Consumer<StoryViewModel>(
           builder: (context, viewModel, _) {
             if (viewModel.isLoading) {
-              return const _LoadingScreen();
+              return _LoadingScreen(
+                progressMessage: viewModel.progressMessage,
+              );
             }
 
             if (viewModel.errorMessage != null) {
@@ -253,7 +255,9 @@ class _StoryContent extends StatelessWidget {
 
 /// Loading screen widget
 class _LoadingScreen extends StatelessWidget {
-  const _LoadingScreen();
+  final String? progressMessage;
+
+  const _LoadingScreen({this.progressMessage});
 
   @override
   Widget build(BuildContext context) {
@@ -261,6 +265,7 @@ class _LoadingScreen extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          // Animated progress indicator
           const SizedBox(
             width: 60,
             height: 60,
@@ -270,20 +275,76 @@ class _LoadingScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
+          // Main title
           Text(
-            'Loading your story...',
-            style: Theme.of(context).textTheme.titleMedium,
+            'Creating your story...',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: Colors.deepPurple,
+              fontWeight: FontWeight.bold,
+            ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          // Phase-specific progress message
+          if (progressMessage != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Column(
+                children: [
+                  Text(
+                    progressMessage!,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyLarge?.copyWith(
+                      color: Colors.deepPurple[300],
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+              ),
+            ),
+          // Subtitle/help text
           Text(
-            'This may take a moment',
+            progressMessage != null
+                ? 'This typically takes 50-60 seconds'
+                : 'This may take a moment',
+            textAlign: TextAlign.center,
             style: Theme.of(
               context,
             ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
           ),
+          const SizedBox(height: 16),
+          // Animated dots to show activity
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                color: Colors.grey[100],
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Text(
+                '${_getPhaseEmoji(progressMessage)} Processing...',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Colors.grey[700],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  /// Get emoji indicator for current phase
+  String _getPhaseEmoji(String? message) {
+    if (message == null) return '⏳';
+    if (message.contains('structure')) return '📋'; // Phase 1: Creating structure
+    if (message.contains('content')) return '✨'; // Phase 2: Generating content
+    if (message.contains('backup')) return '💾'; // Fallback: Using backup
+    if (message.contains('emergency')) return '🆘'; // Emergency: Using emergency
+    return '⏳';
   }
 }
 
