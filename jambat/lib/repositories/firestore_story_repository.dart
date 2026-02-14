@@ -197,7 +197,7 @@ class FirestoreStoryRepository implements StoryRepository {
 
       // Validate the story data before saving
       _validateStoryDataForFirestore(storyMap);
-      
+
       Logger.info('Story data validated, writing to Firestore...');
 
       await _firestore
@@ -217,7 +217,7 @@ class FirestoreStoryRepository implements StoryRepository {
   }
 
   /// Validates that the story data structure is compatible with Firestore.
-  /// 
+  ///
   /// Checks for problematic nested structures that Firestore cannot serialize.
   void _validateStoryDataForFirestore(Map<String, dynamic> data) {
     // Check for outline field (should not be present)

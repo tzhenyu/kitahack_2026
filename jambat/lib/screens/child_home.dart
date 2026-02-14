@@ -80,10 +80,12 @@ class _ChildHomeState extends State<ChildHome> {
         final parentUid = _auth.currentUser?.uid;
 
         if (parentUid == null) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
-          Navigator.pop(context);
+          if (mounted) Navigator.pop(context);
+          if (mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
+          }
           return;
         }
 
@@ -119,15 +121,44 @@ class _ChildHomeState extends State<ChildHome> {
                 '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$storyId',
               );
             }
+          } else {
+            // Story generation failed - abandon and show error
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Story generation failed. The server is busy. Please try again later.',
+                  ),
+                  duration: Duration(seconds: 3),
+                ),
+              );
+            }
           }
         }
       }
     } catch (e) {
       if (mounted) {
         Navigator.pop(context); // Close loading dialog
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error generating story: $e')));
+
+        // Determine error message based on error type
+        String errorMessage = 'Error generating story: $e';
+        if (e.toString().contains('503') ||
+            e.toString().contains('UNAVAILABLE') ||
+            e.toString().contains('high demand')) {
+          errorMessage =
+              'The AI service is currently busy. Please try again in a few moments.';
+        } else if (e.toString().contains('network') ||
+            e.toString().contains('socket')) {
+          errorMessage =
+              'Network error. Please check your connection and try again.';
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage),
+            duration: const Duration(seconds: 4),
+          ),
+        );
       }
     }
   }
