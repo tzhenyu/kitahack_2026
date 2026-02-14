@@ -46,6 +46,16 @@ Future<void> main() async {
     await FirebaseStorage.instance.useStorageEmulator(host, 9199);
   }
 
+  /// Required environment variables for AI content generation:
+  /// - GEMINI_API_KEY: Main API key for text and audio generation
+  /// - IMAGEN_API_KEY_1: First image generation API key (optional, uses main key if not provided)
+  /// - IMAGEN_API_KEY_2: Second image generation API key (optional, uses main key if not provided)
+  ///
+  /// To run with environment variables:
+  /// flutter run --dart-define=GEMINI_API_KEY=your_key \
+  ///              --dart-define=IMAGEN_API_KEY_1=your_img_key1 \
+  ///              --dart-define=IMAGEN_API_KEY_2=your_img_key2
+
   // Get API key from environment or build constant
   String apiKey = const String.fromEnvironment(
     'GEMINI_API_KEY',
@@ -61,13 +71,42 @@ Future<void> main() async {
     );
   }
 
+  // Get image API keys (optional - defaults to main API key if not provided)
+  String imageApiKey1 = const String.fromEnvironment(
+    'IMAGEN_API_KEY_1',
+    defaultValue: '',
+  );
+  if (imageApiKey1.isEmpty) {
+    imageApiKey1 = Platform.environment['IMAGEN_API_KEY_1'] ?? '';
+  }
+
+  String imageApiKey2 = const String.fromEnvironment(
+    'IMAGEN_API_KEY_2',
+    defaultValue: '',
+  );
+  if (imageApiKey2.isEmpty) {
+    imageApiKey2 = Platform.environment['IMAGEN_API_KEY_2'] ?? '';
+  }
+
+  // Log key setup status
+  Logger.info('API Key Configuration:');
+  Logger.info('- GEMINI_API_KEY: ${apiKey != 'YOUR_API_KEY' ? 'SET' : 'NOT SET (using default)'}');
+  Logger.info('- IMAGEN_API_KEY_1: ${imageApiKey1.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}');
+  Logger.info('- IMAGEN_API_KEY_2: ${imageApiKey2.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}');
+
   runApp(
     MultiProvider(
       providers: [
         // Services
         Provider<FirestoreService>(create: (_) => FirestoreService()),
         Provider<GenerativeAIService>(
-          create: (_) => GenerativeAIService(apiKey: apiKey),
+          create: (_) => GenerativeAIService(
+            apiKey: apiKey,
+            imageApiKeys: [
+              if (imageApiKey1.isNotEmpty) imageApiKey1,
+              if (imageApiKey2.isNotEmpty) imageApiKey2,
+            ],
+          ),
         ),
         Provider<StorageService>(create: (_) => StorageService()),
         // Repositories

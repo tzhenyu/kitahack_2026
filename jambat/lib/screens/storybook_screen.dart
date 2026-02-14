@@ -92,9 +92,7 @@ class _StorybookScreenState extends State<StorybookScreen> {
         body: Consumer<StoryViewModel>(
           builder: (context, viewModel, _) {
             if (viewModel.isLoading) {
-              return _LoadingScreen(
-                progressMessage: viewModel.progressMessage,
-              );
+              return _LoadingScreen(progressMessage: viewModel.progressMessage);
             }
 
             if (viewModel.errorMessage != null) {
@@ -293,9 +291,7 @@ class _LoadingScreen extends StatelessWidget {
                   Text(
                     progressMessage!,
                     textAlign: TextAlign.center,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyLarge?.copyWith(
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: Colors.deepPurple[300],
                       fontWeight: FontWeight.w500,
                     ),
@@ -326,9 +322,9 @@ class _LoadingScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Text(
                 '${_getPhaseEmoji(progressMessage)} Processing...',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Colors.grey[700],
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: Colors.grey[700]),
               ),
             ),
           ),
@@ -340,10 +336,12 @@ class _LoadingScreen extends StatelessWidget {
   /// Get emoji indicator for current phase
   String _getPhaseEmoji(String? message) {
     if (message == null) return '⏳';
-    if (message.contains('structure')) return '📋'; // Phase 1: Creating structure
+    if (message.contains('structure'))
+      return '📋'; // Phase 1: Creating structure
     if (message.contains('content')) return '✨'; // Phase 2: Generating content
     if (message.contains('backup')) return '💾'; // Fallback: Using backup
-    if (message.contains('emergency')) return '🆘'; // Emergency: Using emergency
+    if (message.contains('emergency'))
+      return '🆘'; // Emergency: Using emergency
     return '⏳';
   }
 }
