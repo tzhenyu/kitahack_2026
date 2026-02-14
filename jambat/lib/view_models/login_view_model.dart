@@ -12,10 +12,6 @@ class LoginViewModel extends ChangeNotifier {
     required this.authRepository,
     required this.configRepository,
   }) {
-    // Start in loading state if we have a persistent user to prevent UI flicker
-    if (authRepository.currentUser != null) {
-      _isLoading = true;
-    }
     _checkInitialState();
   }
 

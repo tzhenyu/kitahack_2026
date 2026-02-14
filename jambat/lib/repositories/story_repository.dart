@@ -1,0 +1,35 @@
+import '../models/story_model.dart';
+import '../models/preferences.dart';
+
+abstract class StoryRepository {
+  /// Fetch a story from the buffer by session ID
+  Future<StoryModel?> fetchStoryFromBuffer(String childId, String sessionId);
+
+  /// Generate a new story based on preferences
+  Future<StoryModel?> generateNewStory(
+    GamePreferences preferences, {
+    String? contextTag,
+  });
+
+  /// Cache a story to Firestore
+  Future<void> cacheStory(String childId, StoryModel story);
+
+  /// Save game session log (engagement metrics)
+  Future<void> saveSessionLog(
+    String childId,
+    String storyId, {
+    required double engagementScore,
+    required int durationSeconds,
+    required int pagesRead,
+    String? drawingUrl,
+  });
+
+  /// List all ready stories in the buffer
+  Future<List<StoryModel>> listBufferStories(String childId);
+
+  /// Get story by ID
+  Future<StoryModel?> getStory(String storyId);
+
+  /// Delete a story from buffer
+  Future<void> deleteStory(String storyId);
+}

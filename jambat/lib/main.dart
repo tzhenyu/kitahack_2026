@@ -1,5 +1,7 @@
+import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
@@ -10,8 +12,11 @@ import 'repositories/auth_repository.dart';
 import 'repositories/firebase_auth_repository.dart';
 import 'repositories/config_repository.dart';
 import 'repositories/firestore_config_repository.dart';
+import 'repositories/story_repository.dart';
+import 'repositories/firestore_story_repository.dart';
 import 'view_models/login_view_model.dart';
 import 'view_models/settings_view_model.dart';
+import 'view_models/storybook_view_model.dart';
 import 'screens/login_screen.dart';
 import 'screens/pin_screen.dart';
 import 'screens/pin_setup_screen.dart';
@@ -20,7 +25,11 @@ import 'screens/child_home.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/child_select.dart';
 import 'screens/detach_screen.dart';
+import 'screens/storybook_screen.dart';
 import 'services/logger_service.dart';
+import 'services/gemini_service.dart';
+import 'services/firestore_service.dart';
+import 'services/storage_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,14 +43,43 @@ Future<void> main() async {
     Logger.info('Connecting to Firebase Emulators at $host...');
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
     await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+    await FirebaseStorage.instance.useStorageEmulator(host, 9199);
+  }
+
+  // Get API key from environment or build constant
+  String apiKey = const String.fromEnvironment(
+    'GEMINI_API_KEY',
+    defaultValue: '',
+  );
+  if (apiKey.isEmpty) {
+    apiKey = Platform.environment['GEMINI_API_KEY'] ?? 'YOUR_API_KEY';
+  }
+
+  if (apiKey == 'YOUR_API_KEY') {
+    Logger.warning(
+      'GEMINI_API_KEY not set. Set it with: flutter run --dart-define=GEMINI_API_KEY=your_key_here',
+    );
   }
 
   runApp(
     MultiProvider(
       providers: [
+        // Services
+        Provider<FirestoreService>(create: (_) => FirestoreService()),
+        Provider<GenerativeAIService>(
+          create: (_) => GenerativeAIService(apiKey: apiKey),
+        ),
+        Provider<StorageService>(create: (_) => StorageService()),
         // Repositories
         Provider<AuthRepository>(create: (_) => FirebaseAuthRepository()),
         Provider<ConfigRepository>(create: (_) => FirestoreConfigRepository()),
+        Provider<StoryRepository>(
+          create: (context) => FirestoreStoryRepository(
+            genaiService: context.read<GenerativeAIService>(),
+            firestoreService: context.read<FirestoreService>(),
+            storageService: context.read<StorageService>(),
+          ),
+        ),
         // ViewModels
         ChangeNotifierProvider<LoginViewModel>(
           create: (context) => LoginViewModel(
@@ -54,6 +92,10 @@ Future<void> main() async {
             authRepository: context.read<AuthRepository>(),
             configRepository: context.read<ConfigRepository>(),
           ),
+        ),
+        ChangeNotifierProvider<StoryViewModel>(
+          create: (context) =>
+              StoryViewModel(repository: context.read<StoryRepository>()),
         ),
       ],
       child: const MyApp(),
@@ -79,6 +121,22 @@ class MyApp extends StatelessWidget {
         '/onboarding': (context) => const OnboardingScreen(),
         '/select_child': (context) => const ChildSelect(),
         '/detach': (context) => const DetachScreen(),
+      },
+      onGenerateRoute: (settings) {
+        // Handle dynamic routes with parameters
+        if (settings.name?.startsWith('/storybook') == true) {
+          final uri = Uri.parse(settings.name!);
+          final childId = uri.queryParameters['childId'] ?? '';
+          final sessionId = uri.queryParameters['sessionId'] ?? '';
+
+          if (childId.isNotEmpty && sessionId.isNotEmpty) {
+            return MaterialPageRoute(
+              builder: (context) =>
+                  StorybookScreen(childId: childId, sessionId: sessionId),
+            );
+          }
+        }
+        return null;
       },
     );
   }
