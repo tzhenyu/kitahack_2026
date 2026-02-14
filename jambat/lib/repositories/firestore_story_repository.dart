@@ -83,8 +83,7 @@ class FirestoreStoryRepository implements StoryRepository {
         return null;
       }
 
-      final phase1Duration =
-          DateTime.now().difference(startTime).inSeconds;
+      final phase1Duration = DateTime.now().difference(startTime).inSeconds;
       Logger.success(
         'Outline created with ${outline.characters.length} characters in ${phase1Duration}s',
       );
@@ -117,8 +116,9 @@ class FirestoreStoryRepository implements StoryRepository {
       }
 
       Logger.success('Parallel generation completed');
-      final phase2Duration =
-          DateTime.now().difference(phase2StartTime).inSeconds;
+      final phase2Duration = DateTime.now()
+          .difference(phase2StartTime)
+          .inSeconds;
       Logger.info('Phase 2 took: ${phase2Duration}s');
 
       // ============================================================
@@ -168,7 +168,9 @@ class FirestoreStoryRepository implements StoryRepository {
       Logger.success(
         'Story generated successfully (${totalDuration}s total): ${finalStory.pages.length} pages with outline',
       );
-      Logger.info('Phase breakdown: P1=${phase1Duration}s, P2=${phase2Duration}s');
+      Logger.info(
+        'Phase breakdown: P1=${phase1Duration}s, P2=${phase2Duration}s',
+      );
 
       return finalStory;
     } catch (e) {

@@ -15,6 +15,7 @@ class StoryViewModel extends ChangeNotifier {
   int _currentPageIndex = 0;
   bool _isLoading = false;
   String? _errorMessage;
+  String? _progressMessage; // Progress indicator for story generation phases
   bool _isPlaying = false;
   double _audioProgress = 0.0;
   int _startTime = 0; // For session duration tracking
@@ -24,6 +25,7 @@ class StoryViewModel extends ChangeNotifier {
   int get currentPageIndex => _currentPageIndex;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  String? get progressMessage => _progressMessage;
   bool get isPlaying => _isPlaying;
   double get audioProgress => _audioProgress;
   int get sessionDuration => DateTime.now().millisecondsSinceEpoch - _startTime;
@@ -102,6 +104,10 @@ class StoryViewModel extends ChangeNotifier {
   }
 
   /// Generate and load a new story
+  /// Tracks progress through three phases:
+  /// 1. Creating story structure (outline with characters)
+  /// 2. Generating content (narrative, images, audio in parallel)
+  /// 3. Finalizing story (mapping and assembly)
   Future<void> generateNewStory(
     String parentUid,
     String childId,
@@ -110,10 +116,23 @@ class StoryViewModel extends ChangeNotifier {
   }) async {
     _setLoading(true);
     _clearError();
+    _setProgressMessage('Creating story structure...');
     _startTime = DateTime.now().millisecondsSinceEpoch;
 
     try {
       Logger.info('Generating new story...');
+      
+      // Phase 1: Outline generation (happens in repository)
+      _setProgressMessage('Creating story structure...');
+      
+      // Phase 2: Parallel generation (happens in repository)
+      // Update message after short delay to show phase 2
+      Future.delayed(Duration(milliseconds: 500), () {
+        if (_isLoading) {
+          _setProgressMessage('Generating content (narrative, images, audio)...');
+        }
+      });
+      
       var story = await _repository.generateNewStory(
         preferences,
         contextTag: contextTag,
@@ -121,8 +140,12 @@ class StoryViewModel extends ChangeNotifier {
 
       if (story == null) {
         Logger.warning('Story generation failed, using fallback');
+        _setProgressMessage('Loading backup story...');
         story = FallbackStoryRepository.createFallbackStory(preferences);
       } else {
+        // Phase 3: Finalizing (happens in repository)
+        _setProgressMessage('Finalizing your story...');
+        
         // Cache the story
         await _repository.cacheStory(parentUid, childId, story);
         Logger.info('Story generated and cached: ${story.title}');
@@ -130,13 +153,16 @@ class StoryViewModel extends ChangeNotifier {
 
       _currentStory = story;
       _currentPageIndex = 0;
+      _clearProgressMessage();
     } catch (e) {
       Logger.error('Exception while generating story: $e');
       Logger.info('Using emergency fallback story');
+      _setProgressMessage('Using emergency backup story...');
 
       // Use emergency fallback
       _currentStory = FallbackStoryRepository.createEmergencyStory(preferences);
       _currentPageIndex = 0;
+      _clearProgressMessage();
     } finally {
       _setLoading(false);
     }
@@ -268,6 +294,7 @@ class StoryViewModel extends ChangeNotifier {
     _audioProgress = 0.0;
     _startTime = 0;
     _clearError();
+    _clearProgressMessage();
     _audioPlayer.stop();
     notifyListeners();
   }
@@ -291,5 +318,15 @@ class StoryViewModel extends ChangeNotifier {
 
   void _clearError() {
     _errorMessage = null;
+  }
+
+  void _setProgressMessage(String? message) {
+    _progressMessage = message;
+    notifyListeners();
+  }
+
+  void _clearProgressMessage() {
+    _progressMessage = null;
+    notifyListeners();
   }
 }
