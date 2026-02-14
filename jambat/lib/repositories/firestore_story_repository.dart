@@ -4,22 +4,18 @@ import '../models/story_page.dart';
 import '../models/preferences.dart';
 import '../services/gemini_service.dart';
 import '../services/firestore_service.dart';
-import '../services/storage_service.dart';
 import '../services/logger_service.dart';
 import 'story_repository.dart';
 
 class FirestoreStoryRepository implements StoryRepository {
   final GenerativeAIService _genaiService;
-  final StorageService _storageService;
   final FirebaseFirestore _firestore;
 
   FirestoreStoryRepository({
     required GenerativeAIService genaiService,
     required FirestoreService firestoreService,
-    StorageService? storageService,
     FirebaseFirestore? firestore,
   }) : _genaiService = genaiService,
-       _storageService = storageService ?? StorageService(),
        _firestore = firestore ?? FirebaseFirestore.instance;
 
   @override
@@ -75,7 +71,6 @@ class FirestoreStoryRepository implements StoryRepository {
 
       final outline = await _genaiService.generateStoryOutline(
         preferences,
-        contextTag: contextTag,
       );
 
       if (outline == null) {
@@ -97,12 +92,8 @@ class FirestoreStoryRepository implements StoryRepository {
 
       // Execute all three in parallel
       final results = await Future.wait([
-        _genaiService.generateStoryNarrative(
-          outline,
-          preferences,
-          contextTag: contextTag,
-        ),
-        _genaiService.generateStoryImagesParallel(outline, preferences),
+        _genaiService.generateStoryNarrative(outline, preferences),
+        _genaiService.generateStoryImagesParallel(outline),
         _genaiService.generateAudio(outline.toSummaryText()),
       ]);
 

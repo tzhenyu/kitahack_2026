@@ -251,22 +251,19 @@ void main() {
             createdAt: DateTime.now(),
           );
 
-          // Build prompts for each page (simulating image generation)
-          for (final page in outline.pages) {
-            // Character block should be identical for every page
-            final characterBlock = outline.characters
-                .map((c) => '${c.name}: ${c.appearance}')
-                .join(', ');
+          // Character block should be identical for every page
+          final characterBlock = outline.characters
+              .map((c) => '${c.name}: ${c.appearance}')
+              .join(', ');
 
-            // Verify character description is consistent
-            expect(
-              characterBlock,
-              'Ali: 7-year-old boy with brown skin, big brown eyes, black hair',
-            );
+          // Verify character description is consistent
+          expect(
+            characterBlock,
+            'Ali: 7-year-old boy with brown skin, big brown eyes, black hair',
+          );
 
-            // Verify character appears in every image prompt
-            expect(characterBlock, contains('Ali'));
-          }
+          // Verify character appears in every image prompt
+          expect(characterBlock, contains('Ali'));
         },
       );
 
@@ -291,7 +288,7 @@ void main() {
           ),
         );
 
-        final outline = StoryOutline(
+        final storyOutline = StoryOutline(
           id: 'batch-test',
           title: 'Batch Test',
           description: 'Test batching',
@@ -307,6 +304,9 @@ void main() {
         final midpoint = (pages.length / 2).ceil();
         final batch1Pages = pages.sublist(0, midpoint);
         final batch2Pages = pages.sublist(midpoint);
+        
+        // Verify outline structure
+        expect(storyOutline.pages.length, 8);
 
         // Both batches should use the same character descriptions
         expect(batch1Pages.length, 4);

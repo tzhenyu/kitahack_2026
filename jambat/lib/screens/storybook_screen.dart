@@ -120,30 +120,31 @@ class _StorybookScreenState extends State<StorybookScreen> {
     );
   }
 
-  void _showExitDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Exit Story?'),
-        content: const Text('Your progress will be saved.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Continue Reading'),
-          ),
-          TextButton(
-            onPressed: () {
-              final viewModel = context.read<StoryViewModel>();
-              viewModel.finishStory(widget.childId);
-              Navigator.pop(context);
-              Navigator.pop(context); // Exit screen
-            },
-            child: const Text('Exit'),
-          ),
-        ],
-      ),
-    );
-  }
+  // Unused method kept for future implementation
+  // void _showExitDialog(BuildContext context) {
+  //   showDialog(
+  //     context: context,
+  //     builder: (context) => AlertDialog(
+  //       title: const Text('Exit Story?'),
+  //       content: const Text('Your progress will be saved.'),
+  //       actions: [
+  //         TextButton(
+  //           onPressed: () => Navigator.pop(context),
+  //           child: const Text('Continue Reading'),
+  //         ),
+  //         TextButton(
+  //           onPressed: () {
+  //             final viewModel = context.read<StoryViewModel>();
+  //             viewModel.finishStory(widget.childId);
+  //             Navigator.pop(context);
+  //             Navigator.pop(context); // Exit screen
+  //           },
+  //           child: const Text('Exit'),
+  //         ),
+  //       ],
+  //     ),
+  //   );
+  // }
 }
 
 /// Main story content widget

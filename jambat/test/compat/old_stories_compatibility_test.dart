@@ -202,8 +202,8 @@ void main() {
 
         // Should be readable without special migration
         expect(oldStoryData['title'], 'Legacy Story');
-        expect(oldStoryData['pages'].length, 2);
-        expect(oldStoryData['metadata']['version'], 1);
+        expect((oldStoryData['pages'] as List?)?.length, 2);
+        expect((oldStoryData['metadata'] as Map?)?['version'], 1);
         expect(oldStoryData.containsKey('outline'), false);
       });
 
@@ -257,7 +257,7 @@ void main() {
         // Legacy stories should still be readable
         expect(legacyStory['id'], isNotNull);
         expect(legacyStory['pages'], isNotEmpty);
-        expect(legacyStory['metadata']['legacy'], true);
+        expect((legacyStory['metadata'] as Map?)?['legacy'], true);
         expect(legacyStory.containsKey('outline'), false);
       });
     });
@@ -282,7 +282,7 @@ void main() {
         };
 
         expect(fallbackStory['ready'], true);
-        expect(fallbackStory['metadata']['fallback'], true);
+        expect((fallbackStory['metadata'] as Map?)?['fallback'], true);
         expect(fallbackStory.containsKey('outline'), false);
         expect(fallbackStory['pages'], isNotEmpty);
       });
@@ -309,7 +309,7 @@ void main() {
         };
 
         expect(emergencyStory['ready'], true);
-        expect(emergencyStory['metadata']['emergency'], true);
+        expect((emergencyStory['metadata'] as Map?)?['emergency'], true);
         expect(emergencyStory.containsKey('outline'), false);
       });
     });
@@ -391,7 +391,9 @@ void main() {
 
         // Old code doesn't know about outline, but can still read pages
         expect(newStory['pages'], isNotEmpty);
-        expect(newStory['pages'][0]['narrative'], 'Text');
+        final pagesList = newStory['pages'] as List?;
+        final firstPage = pagesList?[0] as Map?;
+        expect(firstPage?['narrative'], 'Text');
         // Old code just ignores outline field
       });
 
@@ -400,7 +402,7 @@ void main() {
           'id': 'future-story',
           'title': 'Future Story',
           'pages': [
-            {'page_number': 1},
+            {'page_number': 1, 'narrative': 'Story text'},
           ],
           'outline': {'characters': []},
           'new_field_v3': 'some_data',
@@ -411,6 +413,7 @@ void main() {
         expect(futureStory['id'], isNotNull);
         expect(futureStory['title'], isNotNull);
         expect(futureStory['pages'], isNotNull);
+        expect((futureStory['pages'] as List?)?[0]?['narrative'], 'Story text');
         // New fields are just ignored
       });
     });

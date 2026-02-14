@@ -122,7 +122,6 @@ Future<void> main() async {
           create: (context) => FirestoreStoryRepository(
             genaiService: context.read<GenerativeAIService>(),
             firestoreService: context.read<FirestoreService>(),
-            storageService: context.read<StorageService>(),
           ),
         ),
         // ViewModels
