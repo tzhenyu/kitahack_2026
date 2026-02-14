@@ -6,6 +6,10 @@ import '../services/logger_service.dart';
 /// Fallback story repository for graceful degradation when AI generation fails
 class FallbackStoryRepository {
   /// Generate a hardcoded fallback story for when Gemini API is unavailable
+  /// 
+  /// Creates a complete StoryModel without an outline field for backward compatibility.
+  /// The outline field defaults to null, allowing old story loading logic to work unchanged.
+  /// Fallback stories are marked with metadata['fallback'] = true for identification.
   static StoryModel createFallbackStory(GamePreferences preferences) {
     Logger.warning('Creating fallback story for ${preferences.name}');
 
@@ -87,6 +91,10 @@ class FallbackStoryRepository {
   }
 
   /// Generate a short fallback story for emergency scenarios
+  ///
+  /// Creates a minimal StoryModel (3 pages) without an outline field for backward compatibility.
+  /// The outline field defaults to null, ensuring compatibility with existing code.
+  /// Emergency stories are marked with metadata['emergency'] = true for identification.
   static StoryModel createEmergencyStory(GamePreferences preferences) {
     Logger.warning('Creating emergency fallback story');
 

@@ -90,9 +90,15 @@ Future<void> main() async {
 
   // Log key setup status
   Logger.info('API Key Configuration:');
-  Logger.info('- GEMINI_API_KEY: ${apiKey != 'YOUR_API_KEY' ? 'SET' : 'NOT SET (using default)'}');
-  Logger.info('- IMAGEN_API_KEY_1: ${imageApiKey1.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}');
-  Logger.info('- IMAGEN_API_KEY_2: ${imageApiKey2.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}');
+  Logger.info(
+    '- GEMINI_API_KEY: ${apiKey != 'YOUR_API_KEY' ? 'SET' : 'NOT SET (using default)'}',
+  );
+  Logger.info(
+    '- IMAGEN_API_KEY_1: ${imageApiKey1.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}',
+  );
+  Logger.info(
+    '- IMAGEN_API_KEY_2: ${imageApiKey2.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}',
+  );
 
   runApp(
     MultiProvider(
