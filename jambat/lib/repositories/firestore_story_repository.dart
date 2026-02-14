@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/story_model.dart';
 import '../models/story_page.dart';
@@ -190,6 +191,31 @@ class FirestoreStoryRepository implements StoryRepository {
       _validateStoryDataForFirestore(sanitizedMap);
 
       Logger.info('Story data validated, writing to Firestore...');
+      
+      // Debug: Log the actual structure being sent
+      try {
+        final jsonString = jsonEncode(sanitizedMap);
+        Logger.info('Sanitized data size: ${jsonString.length} bytes');
+        // Log first 500 chars to see structure
+        if (jsonString.length > 500) {
+          Logger.info('Data preview: ${jsonString.substring(0, 500)}...');
+        } else {
+          Logger.info('Full data: $jsonString');
+        }
+      } catch (jsonError) {
+        Logger.error('Failed to encode data as JSON: $jsonError');
+        Logger.info('This suggests non-JSON-serializable objects in the data');
+        // Try to identify the problematic field
+        for (final entry in sanitizedMap.entries) {
+          try {
+            jsonEncode({entry.key: entry.value});
+            Logger.info('✓ Field "${entry.key}" is JSON-serializable');
+          } catch (e) {
+            Logger.error('✗ Field "${entry.key}" is NOT JSON-serializable: $e');
+          }
+        }
+        rethrow;
+      }
 
       await _firestore
           .collection('users')
@@ -256,9 +282,7 @@ class FirestoreStoryRepository implements StoryRepository {
               );
             }
           } else {
-            Logger.warning(
-              'Skipping complex metadata field: ${metaEntry.key}',
-            );
+            Logger.warning('Skipping complex metadata field: ${metaEntry.key}');
           }
         }
         if (metadata.isNotEmpty) {
@@ -272,13 +296,14 @@ class FirestoreStoryRepository implements StoryRepository {
         final pages = <Map<String, dynamic>>[];
         for (final page in value) {
           if (page is Map<String, dynamic>) {
-            // Only include safe page fields
+            // Only include safe page fields - exclude Timestamp objects
             final safePage = <String, dynamic>{
               'page_number': page['page_number'],
               'text': page['text'],
               if (page['image_url'] != null) 'image_url': page['image_url'],
               if (page['audio_url'] != null) 'audio_url': page['audio_url'],
-              if (page['created_at'] != null) 'created_at': page['created_at'],
+              // Note: created_at (Timestamp) is excluded to avoid nested entity errors
+              // Individual page timestamps aren't critical; story-level timestamps are sufficient
             };
             pages.add(safePage);
           }
@@ -316,9 +341,7 @@ class FirestoreStoryRepository implements StoryRepository {
         if (pages[i] is Map) {
           final page = pages[i] as Map<String, dynamic>;
           if (page.containsKey('outline')) {
-            throw Exception(
-              'Page $i contains nested outline',
-            );
+            throw Exception('Page $i contains nested outline');
           }
           // Verify only safe fields are present
           final allowedKeys = {
@@ -326,10 +349,11 @@ class FirestoreStoryRepository implements StoryRepository {
             'text',
             'image_url',
             'audio_url',
-            'created_at',
+            // Note: created_at excluded to avoid Timestamp nested entity issues
           };
-          final unexpectedKeys =
-              page.keys.where((k) => !allowedKeys.contains(k)).toList();
+          final unexpectedKeys = page.keys
+              .where((k) => !allowedKeys.contains(k))
+              .toList();
           if (unexpectedKeys.isNotEmpty) {
             Logger.warning(
               'Page $i has unexpected fields: ${unexpectedKeys.join(", ")}',
