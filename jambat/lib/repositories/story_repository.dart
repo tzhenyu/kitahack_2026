@@ -3,7 +3,11 @@ import '../models/preferences.dart';
 
 abstract class StoryRepository {
   /// Fetch a story from the buffer by session ID
-  Future<StoryModel?> fetchStoryFromBuffer(String parentUid, String childId, String sessionId);
+  Future<StoryModel?> fetchStoryFromBuffer(
+    String parentUid,
+    String childId,
+    String sessionId,
+  );
 
   /// Generate a new story based on preferences
   Future<StoryModel?> generateNewStory(

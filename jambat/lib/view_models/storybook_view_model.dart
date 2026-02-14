@@ -66,14 +66,22 @@ class StoryViewModel extends ChangeNotifier {
   }
 
   /// Load a story from the buffer
-  Future<void> loadStory(String parentUid, String childId, String sessionId) async {
+  Future<void> loadStory(
+    String parentUid,
+    String childId,
+    String sessionId,
+  ) async {
     _setLoading(true);
     _clearError();
     _startTime = DateTime.now().millisecondsSinceEpoch;
 
     try {
       Logger.info('Loading story: $sessionId');
-      var story = await _repository.fetchStoryFromBuffer(parentUid, childId, sessionId);
+      var story = await _repository.fetchStoryFromBuffer(
+        parentUid,
+        childId,
+        sessionId,
+      );
 
       if (story == null) {
         Logger.warning('Story not found, using fallback');
@@ -180,15 +188,18 @@ class StoryViewModel extends ChangeNotifier {
         return;
       }
 
+      // Update UI immediately
+      _isPlaying = true;
+      _clearError();
+      notifyListeners();
+
       Logger.info('Loading audio from: ${page.audioUrl}');
       await _audioPlayer.setUrl(page.audioUrl!);
       await _audioPlayer.play();
 
-      _isPlaying = true;
-      _clearError();
       Logger.info('Audio playback started');
-      notifyListeners();
     } catch (e) {
+      _isPlaying = false;
       _setError('Failed to play audio: $e');
       Logger.error('Audio playback error: $e');
       notifyListeners();
@@ -198,12 +209,16 @@ class StoryViewModel extends ChangeNotifier {
   /// Pause audio playback
   Future<void> pauseAudio() async {
     try {
-      await _audioPlayer.pause();
+      // Update UI immediately
       _isPlaying = false;
-      Logger.info('Audio playback paused');
       notifyListeners();
+
+      await _audioPlayer.pause();
+      Logger.info('Audio playback paused');
     } catch (e) {
+      _isPlaying = true;
       Logger.error('Failed to pause audio: $e');
+      notifyListeners();
     }
   }
 

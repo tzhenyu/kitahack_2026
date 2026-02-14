@@ -72,16 +72,21 @@ class _StorybookScreenState extends State<StorybookScreen> {
           backgroundColor: Colors.deepPurple,
           foregroundColor: Colors.white,
           actions: [
-            // Settings/Exit button
-            Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Center(
-                child: IconButton(
-                  icon: const Icon(Icons.exit_to_app),
-                  onPressed: () => _showExitDialog(context),
-                ),
-              ),
+            // Audio player button
+            Consumer<StoryViewModel>(
+              builder: (context, viewModel, _) {
+                return InlineAudioPlayer(
+                  isAvailable:
+                      viewModel.currentPage?.audioUrl != null &&
+                      viewModel.currentPage!.audioUrl!.isNotEmpty,
+                  isPlaying: viewModel.isPlaying,
+                  onToggle: viewModel.isPlaying
+                      ? viewModel.pauseAudio
+                      : viewModel.playAudio,
+                );
+              },
             ),
+            const SizedBox(width: 8),
           ],
         ),
         body: Consumer<StoryViewModel>(
@@ -178,18 +183,6 @@ class _StoryContent extends StatelessWidget {
               page: viewModel.currentStory!.pages[index],
               isActive: index == viewModel.currentPageIndex,
             ),
-          ),
-        ),
-        // Audio player
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-          child: AudioPlayerWidget(
-            audioUrl: viewModel.currentPage?.audioUrl,
-            isPlaying: viewModel.isPlaying,
-            progress: viewModel.audioProgress,
-            onPlayPressed: viewModel.playAudio,
-            onPausePressed: viewModel.pauseAudio,
-            onProgressChanged: viewModel.updateAudioProgress,
           ),
         ),
         // Navigation buttons

@@ -82,7 +82,7 @@ class FirestoreStoryRepository implements StoryRepository {
       final imageDescriptions =
           story.metadata?['image_descriptions'] as List? ?? [];
       Logger.info('Image descriptions found: ${imageDescriptions.length}');
-      
+
       for (
         int i = 0;
         i < story.pages.length && i < imageDescriptions.length;
@@ -90,10 +90,12 @@ class FirestoreStoryRepository implements StoryRepository {
       ) {
         final description = imageDescriptions[i] as String;
         Logger.info('Generating image for page ${i + 1}: $description');
-        
+
         // Get base64 image data from Gemini
-        final base64ImageData = await _genaiService.generateStoryImage(description);
-        
+        final base64ImageData = await _genaiService.generateStoryImage(
+          description,
+        );
+
         if (base64ImageData != null) {
           // Upload to Firebase Storage
           final storageUrl = await _storageService.uploadImage(
@@ -102,9 +104,11 @@ class FirestoreStoryRepository implements StoryRepository {
             pageNumber: i + 1,
             base64ImageData: base64ImageData,
           );
-          
-          Logger.info('Image generation result for page ${i + 1}: ${storageUrl != null ? 'SUCCESS' : 'FAILED'}');
-          
+
+          Logger.info(
+            'Image generation result for page ${i + 1}: ${storageUrl != null ? 'SUCCESS' : 'FAILED'}',
+          );
+
           if (storageUrl != null) {
             story.pages[i] = StoryPage(
               pageNumber: story.pages[i].pageNumber,
@@ -145,12 +149,16 @@ class FirestoreStoryRepository implements StoryRepository {
   }
 
   @override
-  Future<void> cacheStory(String parentUid, String childId, StoryModel story) async {
+  Future<void> cacheStory(
+    String parentUid,
+    String childId,
+    StoryModel story,
+  ) async {
     try {
       Logger.info('Caching story: ${story.id}');
 
       final storyMap = story.toMap();
-      
+
       // Remove image_descriptions from metadata to reduce payload
       // (but keep image URLs from storage)
       if (storyMap['metadata'] is Map) {

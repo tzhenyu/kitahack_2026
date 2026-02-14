@@ -4,6 +4,7 @@ class AudioPlayerWidget extends StatefulWidget {
   final String? audioUrl;
   final bool isPlaying;
   final double progress;
+  final Duration totalDuration;
   final VoidCallback? onPlayPressed;
   final VoidCallback? onPausePressed;
   final Function(double)? onProgressChanged;
@@ -13,6 +14,7 @@ class AudioPlayerWidget extends StatefulWidget {
     this.audioUrl,
     this.isPlaying = false,
     this.progress = 0.0,
+    this.totalDuration = const Duration(minutes: 5),
     this.onPlayPressed,
     this.onPausePressed,
     this.onProgressChanged,
@@ -110,11 +112,11 @@ class _AudioPlayerWidgetState extends State<AudioPlayerWidget> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                _formatDuration(widget.progress, const Duration(minutes: 5)),
+                _formatDuration(widget.progress, widget.totalDuration),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               Text(
-                _formatDuration(1.0, const Duration(minutes: 5)),
+                _formatDuration(1.0, widget.totalDuration),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

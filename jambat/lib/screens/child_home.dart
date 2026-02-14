@@ -78,15 +78,15 @@ class _ChildHomeState extends State<ChildHome> {
       if (mounted) {
         final viewModel = context.read<StoryViewModel>();
         final parentUid = _auth.currentUser?.uid;
-        
+
         if (parentUid == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Not authenticated')),
-          );
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
           Navigator.pop(context);
           return;
         }
-        
+
         await viewModel.generateNewStory(
           parentUid,
           _childId!,

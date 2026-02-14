@@ -130,7 +130,9 @@ class MyApp extends StatelessWidget {
           final childId = uri.queryParameters['childId'] ?? '';
           final sessionId = uri.queryParameters['sessionId'] ?? '';
 
-          if (parentUid.isNotEmpty && childId.isNotEmpty && sessionId.isNotEmpty) {
+          if (parentUid.isNotEmpty &&
+              childId.isNotEmpty &&
+              sessionId.isNotEmpty) {
             return MaterialPageRoute(
               builder: (context) => StorybookScreen(
                 parentUid: parentUid,
