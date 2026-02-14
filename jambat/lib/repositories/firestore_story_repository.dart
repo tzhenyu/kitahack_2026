@@ -183,20 +183,11 @@ class FirestoreStoryRepository implements StoryRepository {
 
       final storyMap = story.toMap();
 
-      // Remove image_descriptions from metadata to reduce payload
-      // (but keep image URLs from storage)
-      if (storyMap['metadata'] is Map) {
-        final metadata = Map<String, dynamic>.from(storyMap['metadata'] as Map);
-        metadata.remove('image_descriptions');
-        if (metadata.isEmpty) {
-          storyMap.remove('metadata');
-        } else {
-          storyMap['metadata'] = metadata;
-        }
-      }
+      // Deep sanitize the data to remove any problematic nested structures
+      final sanitizedMap = _sanitizeForFirestore(storyMap);
 
       // Validate the story data before saving
-      _validateStoryDataForFirestore(storyMap);
+      _validateStoryDataForFirestore(sanitizedMap);
 
       Logger.info('Story data validated, writing to Firestore...');
 
@@ -207,7 +198,7 @@ class FirestoreStoryRepository implements StoryRepository {
           .doc(childId)
           .collection('buffer_sessions')
           .doc(story.id)
-          .set(storyMap);
+          .set(sanitizedMap);
 
       Logger.success('Story cached successfully');
     } catch (e) {
@@ -216,49 +207,164 @@ class FirestoreStoryRepository implements StoryRepository {
     }
   }
 
+  /// Deep sanitize data structure for Firestore compatibility.
+  ///
+  /// Removes problematic nested structures that Firestore cannot serialize.
+  Map<String, dynamic> _sanitizeForFirestore(Map<String, dynamic> data) {
+    final sanitized = <String, dynamic>{};
+
+    for (final entry in data.entries) {
+      final key = entry.key;
+      final value = entry.value;
+
+      // Skip outline completely
+      if (key == 'outline') {
+        Logger.info('Removing outline field from Firestore data');
+        continue;
+      }
+
+      // Handle metadata specially
+      if (key == 'metadata' && value is Map) {
+        final metadata = <String, dynamic>{};
+        for (final metaEntry in (value as Map<String, dynamic>).entries) {
+          // Skip complex nested structures
+          if (metaEntry.key == 'image_descriptions' ||
+              metaEntry.key == 'characters' ||
+              metaEntry.key == 'outline_data' ||
+              metaEntry.key == 'pages_data') {
+            Logger.info('Removing ${metaEntry.key} from metadata');
+            continue;
+          }
+
+          // Only allow simple values in metadata
+          final metaValue = metaEntry.value;
+          if (metaValue is String ||
+              metaValue is num ||
+              metaValue is bool ||
+              metaValue == null) {
+            metadata[metaEntry.key] = metaValue;
+          } else if (metaValue is List) {
+            // Only allow simple lists (strings, numbers)
+            final simpleList = metaValue.whereType<Object>().where((item) {
+              return item is String || item is num || item is bool;
+            }).toList();
+            if (simpleList.length == metaValue.length) {
+              metadata[metaEntry.key] = simpleList;
+            } else {
+              Logger.warning(
+                'Filtering complex objects from metadata.${metaEntry.key}',
+              );
+            }
+          } else {
+            Logger.warning(
+              'Skipping complex metadata field: ${metaEntry.key}',
+            );
+          }
+        }
+        if (metadata.isNotEmpty) {
+          sanitized[key] = metadata;
+        }
+        continue;
+      }
+
+      // Handle pages array
+      if (key == 'pages' && value is List) {
+        final pages = <Map<String, dynamic>>[];
+        for (final page in value) {
+          if (page is Map<String, dynamic>) {
+            // Only include safe page fields
+            final safePage = <String, dynamic>{
+              'page_number': page['page_number'],
+              'text': page['text'],
+              if (page['image_url'] != null) 'image_url': page['image_url'],
+              if (page['audio_url'] != null) 'audio_url': page['audio_url'],
+              if (page['created_at'] != null) 'created_at': page['created_at'],
+            };
+            pages.add(safePage);
+          }
+        }
+        sanitized[key] = pages;
+        continue;
+      }
+
+      // Copy all other simple fields
+      sanitized[key] = value;
+    }
+
+    return sanitized;
+  }
+
   /// Validates that the story data structure is compatible with Firestore.
   ///
   /// Checks for problematic nested structures that Firestore cannot serialize.
   void _validateStoryDataForFirestore(Map<String, dynamic> data) {
-    // Check for outline field (should not be present)
+    // Check for outline field (should not be present after sanitization)
     if (data.containsKey('outline')) {
-      Logger.warning(
-        'WARNING: Story contains outline field - this may cause Firestore serialization errors',
+      throw Exception(
+        'VALIDATION ERROR: outline field still present after sanitization',
       );
     }
+
+    // Log data structure for debugging
+    Logger.info('Validating story data: ${data.keys.join(", ")}');
 
     // Validate pages structure
     if (data['pages'] is List) {
       final pages = data['pages'] as List;
+      Logger.info('Validating ${pages.length} pages');
       for (int i = 0; i < pages.length; i++) {
         if (pages[i] is Map) {
           final page = pages[i] as Map<String, dynamic>;
           if (page.containsKey('outline')) {
             throw Exception(
-              'Page $i contains nested outline - this will cause Firestore serialization errors',
+              'Page $i contains nested outline',
+            );
+          }
+          // Verify only safe fields are present
+          final allowedKeys = {
+            'page_number',
+            'text',
+            'image_url',
+            'audio_url',
+            'created_at',
+          };
+          final unexpectedKeys =
+              page.keys.where((k) => !allowedKeys.contains(k)).toList();
+          if (unexpectedKeys.isNotEmpty) {
+            Logger.warning(
+              'Page $i has unexpected fields: ${unexpectedKeys.join(", ")}',
             );
           }
         }
       }
     }
 
-    // Check metadata for problematic nested arrays
+    // Check metadata contains only simple types
     if (data['metadata'] is Map) {
       final metadata = data['metadata'] as Map<String, dynamic>;
+      Logger.info('Validating metadata: ${metadata.keys.join(", ")}');
       for (final entry in metadata.entries) {
-        if (entry.value is List) {
-          final list = entry.value as List;
-          // Allow simple lists but warn about complex nested structures
-          for (final item in list) {
-            if (item is Map && item.length > 10) {
-              Logger.warning(
-                'Metadata field "${entry.key}" contains larger nested objects',
+        final value = entry.value;
+        if (value is Map) {
+          throw Exception(
+            'Metadata field "${entry.key}" contains nested map - not allowed',
+          );
+        }
+        if (value is List) {
+          final listValue = value;
+          for (int i = 0; i < listValue.length; i++) {
+            final item = listValue[i];
+            if (item is Map || item is List) {
+              throw Exception(
+                'Metadata field "${entry.key}[$i]" contains nested structure',
               );
             }
           }
         }
       }
     }
+
+    Logger.success('Story data validation passed');
   }
 
   @override
