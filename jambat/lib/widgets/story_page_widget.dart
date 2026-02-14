@@ -178,15 +178,8 @@ class PageIndicator extends StatelessWidget {
 /// Widget that displays reading progress
 class ReadingProgress extends StatelessWidget {
   final double progress;
-  final int currentPage;
-  final int totalPages;
 
-  const ReadingProgress({
-    Key? key,
-    required this.progress,
-    required this.currentPage,
-    required this.totalPages,
-  }) : super(key: key);
+  const ReadingProgress({Key? key, required this.progress}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -202,12 +195,6 @@ class ReadingProgress extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        Text(
-          'Page ${currentPage + 1} of $totalPages',
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: Colors.grey[600]),
-        ),
       ],
     );
   }

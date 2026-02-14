@@ -165,11 +165,7 @@ class _StoryContent extends StatelessWidget {
         // Progress bar
         Padding(
           padding: const EdgeInsets.all(16.0),
-          child: ReadingProgress(
-            progress: viewModel.readingProgress,
-            currentPage: viewModel.currentPageIndex,
-            totalPages: viewModel.totalPages,
-          ),
+          child: ReadingProgress(progress: viewModel.readingProgress),
         ),
         // Story content
         Expanded(
@@ -204,11 +200,6 @@ class _StoryContent extends StatelessWidget {
                     : null,
                 icon: const Icon(Icons.arrow_back),
                 label: const Text('Previous'),
-              ),
-              // Page indicators
-              PageIndicator(
-                currentPage: viewModel.currentPageIndex,
-                totalPages: viewModel.totalPages,
               ),
               // Next button
               ElevatedButton.icon(
