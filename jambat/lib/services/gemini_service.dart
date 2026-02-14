@@ -275,7 +275,7 @@ class GenerativeAIService {
     try {
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
         ),
         headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -622,7 +622,7 @@ RESPONSE FORMAT (MUST be valid JSON):
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
         ),
         headers: {
           'x-goog-api-key': _apiKey,
