@@ -151,6 +151,8 @@ class GenerativeAIService {
       final story = _parseNarrativeResponse(text, outline, preferences);
       if (story != null) {
         Logger.success('Narrative generated for ${story.pageCount} pages');
+      } else {
+        Logger.error('Failed to parse narrative response - returned null');
       }
       return story;
     } catch (e) {
@@ -487,8 +489,12 @@ INSTRUCTIONS:
       // Response is already valid JSON from structured output
       final decoded = jsonDecode(response) as Map<String, dynamic>;
 
+      Logger.info('Narrative response decoded, keys: ${decoded.keys.toList()}');
+
       final pages = <StoryPage>[];
       final pagesData = decoded['pages'] as List? ?? [];
+
+      Logger.info('Found ${pagesData.length} pages in narrative response');
 
       for (var pageData in pagesData) {
         final page = pageData as Map<String, dynamic>;
@@ -501,6 +507,11 @@ INSTRUCTIONS:
             createdAt: DateTime.now(),
           ),
         );
+      }
+
+      if (pages.isEmpty) {
+        Logger.error('No pages parsed from narrative response');
+        return null;
       }
 
       return StoryModel(
@@ -521,6 +532,51 @@ INSTRUCTIONS:
       );
     } catch (e) {
       Logger.error('Failed to parse narrative response: $e');
+      Logger.error(
+        'Response preview: ${response.length > 200 ? response.substring(0, 200) : response}',
+      );
+      return null;
+    }
+  }
+
+  /// Generate a complete story with text and audio narration.
+  ///
+  /// Orchestrates the story generation pipeline:
+  /// 1. First generates story text and structure
+  /// 2. Then generates audio narration for each page
+  /// Returns the complete story with audio URLs populated.
+  Future<StoryModel?> generateStoryWithAudio(
+    GamePreferences preferences, {
+    String? contextTag,
+  }) async {
+    try {
+      Logger.info('Starting full story generation with audio...');
+
+      // Step 1: Generate story text
+      final story = await generateStoryText(
+        preferences,
+        contextTag: contextTag,
+      );
+
+      if (story == null) {
+        Logger.error('Failed to generate story text');
+        return null;
+      }
+
+      Logger.info('Story text generated, now generating audio...');
+
+      // Step 2: Generate audio for all pages
+      final storyWithAudio = await generateAudioForStory(story, story.id);
+
+      if (storyWithAudio == null) {
+        Logger.error('Failed to generate audio for story');
+        return null;
+      }
+
+      Logger.success('Complete story with audio generated successfully');
+      return storyWithAudio;
+    } catch (e) {
+      Logger.error('Failed to generate story with audio: $e');
       return null;
     }
   }

@@ -441,23 +441,72 @@ INSTRUCTIONS:
 
 ---
 
-#### 3.1.7 Keep Existing: `generateAudio()`
+#### 3.1.7 Update `generateAudio()` for Sequential Execution
 
-**No major changes needed**. Can accept either:
-- `outline.toSummaryText()` - Quick summaries (recommended for parallel execution)
-- Full narrative text - Complete story (if waiting for narrative)
+**Important**: This method should ONLY be called AFTER narrative generation completes.
 
-**Recommendation**: Use outline summaries to maintain true parallelization
+**Usage**:
+- Accept full narrative text (NOT outline summaries)
+- Generate one audio file per page with the full page text
+- Called sequentially after narrative is ready
+- See `generateAudioForStory()` in section 3.1.8
+
+**Note**: This ensures TTS narration matches the actual story text, not summaries
 
 ---
 
-#### 3.1.8 New Private Method: `_buildOutlinePrompt()`
+#### 3.1.8 New Method: `generateAudioForStory()`
+
+**Signature**:
+```dart
+Future<StoryModel?> generateAudioForStory(
+  StoryModel story,
+  String storyId,
+)
+```
+
+**Purpose**: Generate audio for all pages sequentially using full narrative text
+
+**Implementation Steps**:
+1. Log start with page count
+2. Loop through story.pages sequentially (NOT in parallel)
+3. For each page, call `generateAudio(page.text, storyId: storyId, pageNumber: pageNumber)`
+4. Update page with audioUrl
+5. Handle errors gracefully (continue to next page)
+6. Return updated story with all audioUrls populated
+
+**Returns**: `StoryModel?` with audioUrl populated for each page
+
+---
+
+#### 3.1.9 New Method: `generateStoryWithAudio()`
+
+**Signature**:
+```dart
+Future<StoryModel?> generateStoryWithAudio(
+  GamePreferences preferences, {
+  String? contextTag,
+})
+```
+
+**Purpose**: Orchestrate the complete sequential flow
+
+**Implementation Steps**:
+1. Call `generateStoryText()` and wait for completion
+2. Then call `generateAudioForStory()` with the completed story
+3. Return final story with text and audio
+
+**Returns**: `StoryModel?` with both text and audio populated
+
+---
+
+#### 3.1.10 New Private Method: `_buildOutlinePrompt()`
 
 Covered in section 3.1.2 above.
 
 ---
 
-#### 3.1.9 New Private Method: `_buildNarrativePrompt()`
+#### 3.1.11 New Private Method: `_buildNarrativePrompt()`
 
 Covered in section 3.1.3 above.
 
@@ -519,9 +568,9 @@ Future<StoryModel?> generateNewStory(
     Logger.success('Outline created with ${outline.characters.length} characters');
     
     // ============================================
-    // PHASE 2: PARALLEL CONTENT GENERATION (~40-50s)
+    // PHASE 2: PARALLEL NARRATIVE & IMAGE (~40s)
     // ============================================
-    Logger.info('Phase 2: Generating narrative, images, and audio in parallel...');
+    Logger.info('Phase 2: Generating narrative and images in parallel...');
     
     final results = await Future.wait([
       // Task 1: Narrative expansion
@@ -529,16 +578,12 @@ Future<StoryModel?> generateNewStory(
       
       // Task 2: Image generation (split across 2 keys)
       _genaiService.generateStoryImagesParallel(outline),
-      
-      // Task 3: Audio generation
-      _genaiService.generateAudio(outline.toSummaryText()),
     ], eagerError: false); // Don't fail entire batch on single error
     
     final narrative = results[0] as StoryModel?;
     final imageBase64List = results[1] as List<String?>?;
-    final audioUrl = results[2] as String?;
     
-    Logger.success('Parallel generation completed');
+    Logger.success('Parallel narrative and image generation completed');
     
     // Validate narrative
     if (narrative == null) {
@@ -547,7 +592,25 @@ Future<StoryModel?> generateNewStory(
     }
     
     // ============================================
-    // PHASE 2B: UPLOAD IMAGES TO STORAGE (Parallel)
+    // PHASE 2B: SEQUENTIAL AUDIO GENERATION (~5-10s)
+    // ============================================
+    Logger.info('Phase 2B: Generating audio narration from narrative text...');
+    
+    final storyWithAudio = await _genaiService.generateAudioForStory(
+      narrative,
+      narrative.id,
+    );
+    
+    if (storyWithAudio == null) {
+      Logger.warning('Audio generation failed, continuing without audio');
+      // Use narrative without audio
+    } else {
+      narrative = storyWithAudio;
+      Logger.success('Audio generation completed');
+    }
+    
+    // ============================================
+    // PHASE 3: UPLOAD IMAGES TO STORAGE (Parallel)
     // ============================================
     List<String?> imageUrls = [];
     
@@ -578,8 +641,8 @@ Future<StoryModel?> generateNewStory(
     }
     
     // ============================================
-    // PHASE 3: ASSEMBLY & MAPPING (~2s)
-    // ============================================
+    // PHASE 4: ASSEMBLY & MAPPING (~2s)
+    // ============================================(
     Logger.info('Phase 3: Assembling final story...');
     
     // Map images to pages BY INDEX (critical for correctness)
@@ -604,21 +667,8 @@ Future<StoryModel?> generateNewStory(
       );
     }
     
-    // Add audio URL to all pages (same audio for entire story)
-    if (audioUrl != null) {
-      for (int i = 0; i < narrative.pages.length; i++) {
-        narrative.pages[i] = StoryPage(
-          pageNumber: narrative.pages[i].pageNumber,
-          text: narrative.pages[i].text,
-          imageUrl: narrative.pages[i].imageUrl,
-          audioUrl: audioUrl,
-          createdAt: narrative.pages[i].createdAt,
-        );
-      }
-      Logger.success('Audio URL added to all pages');
-    } else {
-      Logger.warning('Audio generation failed, story will have no audio');
-    }
+    // Audio already added to pages in Phase 2B (via generateAudioForStory())
+    // Each page has its own audioUrl from TTS narration
     
     // Store outline in story metadata
     final finalStory = StoryModel(
@@ -663,7 +713,21 @@ Future<StoryModel?> generateNewStory(
 
 ### 5.1 Modify `lib/view_models/storybook_view_model.dart`
 
-#### 5.1.1 Add Progress State
+#### 5.1.1 Update Progress Messages for Sequential Flow
+
+**Previous messages** (parallel execution):
+- Phase 1: "Creating story structure..."
+- Phase 2: "Generating content (narrative, images, audio)..."
+- Phase 3: "Finalizing your story..."
+
+**New messages** (sequential execution):
+- Phase 1: "Creating story structure..."
+- Phase 2: "Generating story and images..."
+- Phase 2B: "Narrating your story with audio..."
+- Phase 3: "Uploading content to storage..."
+- Phase 4: "Finalizing your story..."
+
+#### 5.1.2 Add Progress State
 
 **Add Field**:
 ```dart
@@ -704,9 +768,12 @@ Future<void> generateNewStory(
     // Small delay to allow UI to update
     await Future.delayed(const Duration(milliseconds: 100));
     
-    // PHASE 2: Parallel generation (message set before calling repository)
-    _setProgressMessage("Generating content (narrative, images, audio)...");
-    Logger.info('Phase 2: Starting parallel generation...');
+    // PHASE 2: Narrative + Images (parallel)
+    _setProgressMessage("Generating story and images...");
+    Logger.info('Phase 2: Starting narrative and image generation...');
+    
+    // PHASE 2B: Audio (sequential)
+    // Message will be updated in repository logger
     
     var story = await _repository.generateNewStory(
       preferences,
@@ -957,9 +1024,9 @@ test('toSummaryText() concatenates page summaries', () {
 
 ### 9.2 Integration Tests
 
-#### Test: Full Story Generation Flow
+#### Test: Full Story Generation Flow with Sequential Audio
 ```dart
-test('generates story with outline and parallel execution', () async {
+test('generates story with outline, parallel narrative+images, sequential audio', () async {
   final preferences = GamePreferences(...);
   final story = await repository.generateNewStory(preferences);
   
@@ -971,6 +1038,12 @@ test('generates story with outline and parallel execution', () async {
   // Verify page-image mapping
   for (int i = 0; i < story.pages.length; i++) {
     expect(story.pages[i].pageNumber, i + 1);
+  }
+  
+  // Verify each page has audio (from sequential generation)
+  for (int i = 0; i < story.pages.length; i++) {
+    expect(story.pages[i].audioUrl, isNotNull,
+      reason: 'Page ${i+1} should have audio from narrative TTS');
   }
 });
 ```
@@ -993,15 +1066,35 @@ test('character descriptions appear in image prompts', () async {
 });
 ```
 
+#### Test: Sequential Audio Generation
+```dart
+test('generates audio sequentially after narrative completes', () async {
+  final preferences = GamePreferences(...);
+  final story = await repository.generateNewStory(preferences);
+  
+  expect(story, isNotNull);
+  
+  // Each page should have audio based on its narrative text
+  for (final page in story.pages) {
+    if (page.audioUrl != null) {
+      // Audio exists for this page
+      expect(page.text, isNotEmpty,
+        reason: 'Page with audio should have narrative text');
+    }
+  }
+});
+```
+
 #### Test: Graceful Degradation
 ```dart
-test('continues without images when image generation fails', () async {
-  // Mock image service to return nulls
+test('continues without audio when TTS generation fails', () async {
+  // Mock TTS service to return nulls
   final story = await repository.generateNewStory(preferences);
   
   expect(story, isNotNull);
   expect(story!.pages, isNotEmpty);
-  // Images may be null, but story exists
+  // Story exists even if audio fails
+  // Images may also be null, but narrative text exists
 });
 ```
 
@@ -1009,10 +1102,12 @@ test('continues without images when image generation fails', () async {
 
 ### 9.3 Manual Testing Checklist
 
-- [ ] **Generate story and verify timing** (~50-65s total)
-  - Phase 1: ~10s (outline)
-  - Phase 2: ~40-50s (parallel)
-  - Phase 3: ~2-3s (assembly)
+- [ ] **Generate story and verify timing** (~60-75s total)
+  - Phase 1: ~10s (outline generation)
+  - Phase 2: ~40s (parallel narrative + images)
+  - Phase 2B: ~5-10s (sequential audio generation)
+  - Phase 3: ~5s (image upload)
+  - Phase 4: ~2-3s (assembly & mapping)
 
 - [ ] **Check Firestore document structure**
   - `outline` field exists
@@ -1029,9 +1124,10 @@ test('continues without images when image generation fails', () async {
   - Different languages (if multilingual)
   - Different difficulty levels
 
-- [ ] **Verify audio uses outline summaries**
-  - Audio should be shorter than full narrative would be
-  - Should cover main plot points from outline
+- [ ] **Verify audio uses full narrative text**
+  - Audio should match the exact narrative text of each page
+  - Each page has its own audio file with full page narration
+  - Audio URLs should be populated in final story
 
 - [ ] **Check logs for character propagation**
   - Search logs for character descriptions
@@ -1059,11 +1155,17 @@ final outline = await generateOutline();
 final outlineTime = DateTime.now().difference(outlineStart);
 Logger.info('Phase 1 took: ${outlineTime.inSeconds}s');
 
-// Phase 2
+// Phase 2 (Parallel)
 final parallelStart = DateTime.now();
 await Future.wait([...]);
 final parallelTime = DateTime.now().difference(parallelStart);
 Logger.info('Phase 2 took: ${parallelTime.inSeconds}s');
+
+// Phase 2B (Sequential Audio)
+final audioStart = DateTime.now();
+final storyWithAudio = await generateAudioForStory(...);
+final audioTime = DateTime.now().difference(audioStart);
+Logger.info('Phase 2B took: ${audioTime.inSeconds}s');
 
 // Total
 final totalTime = DateTime.now().difference(startTime);
@@ -1072,8 +1174,11 @@ Logger.success('Total generation time: ${totalTime.inSeconds}s');
 
 **Expected Results**:
 - Phase 1: 8-12s
-- Phase 2: 38-52s
-- Total: 50-65s
+- Phase 2: 35-45s
+- Phase 2B: 5-10s
+- Phase 3: 5s
+- Phase 4: 2-3s
+- Total: 60-75s
 
 ---
 
@@ -1112,10 +1217,11 @@ Logger.success('Total generation time: ${totalTime.inSeconds}s');
 ```bash
 grep "Phase 1: Creating story structure" logs.txt
 grep "Outline created with" logs.txt
-grep "Phase 2: Generating" logs.txt
+grep "Phase 2: Generating narrative and images" logs.txt
 grep "Batch 1:" logs.txt
 grep "Batch 2:" logs.txt
-grep "Parallel generation completed" logs.txt
+grep "Phase 2B: Generating audio narration" logs.txt
+grep "Audio generated for page" logs.txt
 grep "Mapped: Page" logs.txt
 ```
 
@@ -1123,10 +1229,16 @@ grep "Mapped: Page" logs.txt
 ```
 [INFO] Phase 1: Creating story structure...
 [SUCCESS] Outline created with 3 characters
-[INFO] Phase 2: Generating narrative, images, and audio in parallel...
+[INFO] Phase 2: Generating narrative and images in parallel...
 [INFO] Batch 1: Starting 4 images...
 [INFO] Batch 2: Starting 4 images...
-[SUCCESS] Parallel generation completed
+[SUCCESS] Parallel narrative and image generation completed
+[INFO] Phase 2B: Generating audio narration from narrative text...
+[SUCCESS] Audio generated for page 1
+[SUCCESS] Audio generated for page 2
+...
+[SUCCESS] Audio generation completed
+[INFO] Uploading images to storage...
 [INFO] Mapped: Page 1 ← imageUrls[0] ✓
 [INFO] Mapped: Page 2 ← imageUrls[1] ✓
 ...
@@ -1179,33 +1291,49 @@ expect(oldStory.pages, isNotEmpty); // But they still work
 
 ## Expected Outcomes
 
-**Performance**: 60-70% faster story generation (50-65s vs 90-180s)
+**Performance**: 45-55% faster story generation (60-75s vs 120-180s)
+- Parallel narrative+images reduces time vs sequential
+- Sequential audio ensures quality narration matching story text
 
 **Character Consistency**: 70-85% visual similarity across images
 
-**User Experience**: Clear progress indicators during generation
+**Audio Quality**: Perfect narration match (100%) since TTS uses actual narrative text
 
-**Data Quality**: Rich story metadata with character templates for future reuse
+**User Experience**: Clear progress indicators showing:
+- Story structure creation
+- Content generation (parallel narrative+images)
+- Audio narration generation (sequential)
+- Storage upload
+- Final assembly
+
+**Data Quality**: Rich story metadata with character templates and per-page audio
 
 **Error Handling**: Graceful degradation when individual services fail
 
 **Scalability**: Easy to add 3rd image key if needed
 
-**Maintainability**: Clear separation of concerns with new models
+**Maintainability**: Clear separation of concerns with new models and sequential flow
 
 ---
 
 ## Notes & Considerations
 
+- **Sequential Audio**: TTS is intentionally sequential AFTER narrative completes, not parallel. This ensures:
+  - Audio narration matches actual story text (not outlines)
+  - Better quality voice-over
+  - Each page has its own narration
+
 - **Visual Seed**: Not all Imagen versions support seed parameter. If unsupported, consistency relies on prompt text alone (~60-70% vs 70-85% with seed)
 
-- **API Rate Limits**: 3 keys distribute load. With <3 concurrent users, should never hit limits
+- **API Rate Limits**: 2 image keys distribute load. With <2 concurrent users, should never hit limits
 
-- **Cost**: No increase (same number of API calls, just parallelized)
+- **Cost**: No increase (same number of API calls, just with different parallelization pattern)
 
 - **Rollback Plan**: Set `imageApiKeys` to `null` to revert to single-key sequential generation
 
 - **Future Enhancement**: Could add image-to-image generation for 90%+ character consistency (requires API support)
+
+- **Audio Per Page**: Each page gets its own audio file, stored separately in Cloud Storage
 
 ---
 

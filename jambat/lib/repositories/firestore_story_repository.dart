@@ -86,58 +86,90 @@ class FirestoreStoryRepository implements StoryRepository {
       );
 
       // ============================================================
-      // PHASE 2: Parallel Generation (38-52s)
-      // Narrative + Images (2 parallel batches) + Audio
+      // PHASE 2: Parallel Generation - Narrative + Images (40-50s)
       // ============================================================
-      Logger.info('Phase 2: Generating narrative, images, and audio...');
+      Logger.info('Phase 2: Generating narrative and images in parallel...');
       final phase2StartTime = DateTime.now();
 
-      // Execute all three in parallel with error handling
+      // Narrative and Images in parallel (NOT audio yet)
       final results =
           await Future.wait([
             _genaiService.generateStoryNarrative(outline, preferences),
             _genaiService.generateStoryImagesParallel(outline),
-            _genaiService.generateAudio(outline.toSummaryText()),
           ], eagerError: false).catchError((error) {
             Logger.error('Error during parallel generation: $error');
-            return [null, [], null];
+            return [null, []];
           });
 
       final narrative = results[0] as StoryModel?;
-      final imageUrls = (results[1] as List?)?.cast<String?>() ?? [];
-      final audioUrl = results[2] as String?;
+      final imageBase64List = (results[1] as List?)?.cast<String?>() ?? [];
 
       if (narrative == null) {
         Logger.error('Narrative generation failed - story generation aborted');
         return null;
       }
 
-      Logger.success('Parallel generation completed');
+      Logger.success('Parallel narrative and image generation completed');
       final phase2Duration = DateTime.now()
           .difference(phase2StartTime)
           .inSeconds;
       Logger.info('Phase 2 took: ${phase2Duration}s');
 
       // ============================================================
-      // PHASE 3: Finalize Story (map images and combine results)
+      // PHASE 2B: Generate Single Audio (2-3s)
+      // One audio for entire story using narrative summary
       // ============================================================
-      Logger.info('Phase 3: Finalizing your story...');
+      Logger.info('Phase 2B: Generating audio narration...');
+      final phase2bStartTime = DateTime.now();
 
-      // Upload base64 images to Firebase Storage and map URLs to pages
-      Logger.info('Uploading images to Storage and mapping to pages...');
-      final childId = preferences.id ?? 'unknown_child';
       final storyId = narrative.id;
+
+      // Generate one audio file for the entire story
+      final narrativeSummary = narrative.pages
+          .map((p) => 'Page ${p.pageNumber}: ${p.text}')
+          .join(' ');
+
+      // Limit to 5000 chars if needed
+      final audioText = narrativeSummary.length > 5000
+          ? narrativeSummary.substring(0, 5000)
+          : narrativeSummary;
+
+      final audioUrl = await _genaiService.generateAudio(
+        audioText,
+        storyId: storyId,
+        pageNumber: null, // No specific page
+      );
+
+      if (audioUrl != null) {
+        Logger.success('Audio generated for entire story');
+      } else {
+        Logger.warning('Audio generation failed, continuing without audio');
+      }
+
+      final phase2bDuration = DateTime.now()
+          .difference(phase2bStartTime)
+          .inSeconds;
+      Logger.info('Phase 2B took: ${phase2bDuration}s');
+
+      // ============================================================
+      // PHASE 3: Upload Images and Finalize Story
+      // ============================================================
+      Logger.info('Phase 3: Uploading images and finalizing...');
+
+      final childId = preferences.id ?? 'unknown_child';
+
+      final List<StoryPage> finalPages = [];
 
       for (int i = 0; i < narrative.pages.length; i++) {
         String? storageUrl;
 
-        if (i < imageUrls.length && imageUrls[i] != null) {
+        if (i < imageBase64List.length && imageBase64List[i] != null) {
           // Upload base64 image data to Firebase Storage
           storageUrl = await _storageService.uploadImage(
             childId: childId,
             storyId: storyId,
             pageNumber: i + 1,
-            base64ImageData: imageUrls[i]!,
+            base64ImageData: imageBase64List[i]!,
           );
 
           if (storageUrl != null) {
@@ -153,12 +185,14 @@ class FirestoreStoryRepository implements StoryRepository {
           );
         }
 
-        // Update page with Storage URL (not raw base64) and audio
-        narrative.pages[i] = StoryPage(
-          pageNumber: narrative.pages[i].pageNumber,
-          text: narrative.pages[i].text,
-          imageUrl: storageUrl,
-          audioUrl: audioUrl,
+        // Add page with Storage URL and single audio for entire story
+        finalPages.add(
+          StoryPage(
+            pageNumber: narrative.pages[i].pageNumber,
+            text: narrative.pages[i].text,
+            imageUrl: storageUrl,
+            audioUrl: audioUrl, // Same audio for all pages
+          ),
         );
       }
 
@@ -167,7 +201,7 @@ class FirestoreStoryRepository implements StoryRepository {
         id: narrative.id,
         title: narrative.title,
         description: narrative.description,
-        pages: narrative.pages,
+        pages: finalPages,
         sessionType: narrative.sessionType,
         metadata: narrative.metadata,
         ready: true,
@@ -183,7 +217,7 @@ class FirestoreStoryRepository implements StoryRepository {
         'Story generated successfully (${totalDuration}s total): ${finalStory.pages.length} pages with outline',
       );
       Logger.info(
-        'Phase breakdown: P1=${phase1Duration}s, P2=${phase2Duration}s',
+        'Phase breakdown: P1=${phase1Duration}s, P2=${phase2Duration}s, P2B=${phase2bDuration}s, Total=${totalDuration}s',
       );
 
       return finalStory;
