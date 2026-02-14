@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'story_page.dart';
+import 'story_outline.dart';
 
 class StoryModel {
   final String id;
@@ -13,6 +14,8 @@ class StoryModel {
   final int priority; // 0 = regular, 1 = context-specific, 2 = urgent
   final DateTime? createdAt;
   final DateTime? generatedAt;
+  final StoryOutline?
+  outline; // Story structure for consistency and future regeneration
 
   StoryModel({
     required this.id,
@@ -25,6 +28,7 @@ class StoryModel {
     this.priority = 2,
     this.createdAt,
     this.generatedAt,
+    this.outline,
   });
 
   factory StoryModel.fromMap(Map<String, dynamic> map, String id) {
@@ -32,6 +36,15 @@ class StoryModel {
     final pages = pagesData
         .map((p) => StoryPage.fromMap(p as Map<String, dynamic>))
         .toList();
+
+    // Deserialize outline if present
+    StoryOutline? outline;
+    if (map['outline'] != null) {
+      outline = StoryOutline.fromMap(
+        map['outline'] as Map<String, dynamic>,
+        '${id}_outline',
+      );
+    }
 
     return StoryModel(
       id: id,
@@ -44,6 +57,7 @@ class StoryModel {
       priority: map['priority'] as int? ?? 2,
       createdAt: _parseDateField(map['created_at']),
       generatedAt: _parseDateField(map['generated_at']),
+      outline: outline,
     );
   }
 
@@ -57,6 +71,7 @@ class StoryModel {
     'priority': priority,
     if (createdAt != null) 'created_at': Timestamp.fromDate(createdAt!),
     if (generatedAt != null) 'generated_at': Timestamp.fromDate(generatedAt!),
+    if (outline != null) 'outline': outline!.toMap(),
   };
 
   int get pageCount => pages.length;
