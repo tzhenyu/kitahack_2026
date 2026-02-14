@@ -720,6 +720,77 @@ INSTRUCTIONS:
     }
   }
 
+  /// Generate audio for all pages in a story and return updated story with audio URLs.
+  ///
+  /// Iterates through each page and generates audio sequentially,
+  /// updating page audioUrl fields with Cloud Storage download URLs.
+  Future<StoryModel?> generateAudioForStory(
+    StoryModel story,
+    String storyId,
+  ) async {
+    try {
+      Logger.info('Generating audio for ${story.pageCount} pages...');
+
+      final updatedPages = <StoryPage>[];
+
+      for (final page in story.pages) {
+        try {
+          final audioUrl = await generateAudio(
+            page.text,
+            storyId: storyId,
+            pageNumber: page.pageNumber,
+          );
+
+          // Create updated page with audio URL
+          updatedPages.add(
+            StoryPage(
+              pageNumber: page.pageNumber,
+              text: page.text,
+              imageUrl: page.imageUrl,
+              audioUrl: audioUrl,
+              createdAt: page.createdAt,
+            ),
+          );
+
+          if (audioUrl != null) {
+            Logger.success('Audio generated for page ${page.pageNumber}');
+          } else {
+            Logger.warning(
+              'Failed to generate audio for page ${page.pageNumber}',
+            );
+          }
+        } catch (e) {
+          Logger.error(
+            'Error generating audio for page ${page.pageNumber}: $e',
+          );
+          // Add page with no audio on error
+          updatedPages.add(page);
+        }
+      }
+
+      Logger.success(
+        'Audio generation complete: ${updatedPages.where((p) => p.audioUrl != null).length}/${story.pageCount} pages',
+      );
+
+      // Return updated story with audio URLs
+      return StoryModel(
+        id: story.id,
+        title: story.title,
+        description: story.description,
+        pages: updatedPages,
+        sessionType: story.sessionType,
+        metadata: story.metadata,
+        ready: story.ready,
+        priority: story.priority,
+        createdAt: story.createdAt,
+        outline: story.outline,
+      );
+    } catch (e) {
+      Logger.error('Failed to generate audio for story: $e');
+      return null;
+    }
+  }
+
   /// Ensure user is authenticated for Firebase operations
   Future<void> _ensureAuthenticated() async {
     try {
