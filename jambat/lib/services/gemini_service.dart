@@ -18,12 +18,9 @@ class GenerativeAIService {
   static const String _geminiApiUrl =
       'https://generativelanguage.googleapis.com/v1beta/models';
 
-  GenerativeAIService({
-    required String apiKey,
-    List<String>? imageApiKeys,
-  })
-      : _apiKey = apiKey,
-        _imageApiKeys = imageApiKeys ?? [apiKey];
+  GenerativeAIService({required String apiKey, List<String>? imageApiKeys})
+    : _apiKey = apiKey,
+      _imageApiKeys = imageApiKeys ?? [apiKey];
 
   /// Generate story outline with character descriptions and page structure.
   ///
@@ -166,8 +163,7 @@ class GenerativeAIService {
       final sortedPages = List<OutlinePage>.from(outline.pages)
         ..sort((a, b) => a.pageNumber.compareTo(b.pageNumber));
 
-      final descriptions =
-          sortedPages.map((p) => p.imageDescription).toList();
+      final descriptions = sortedPages.map((p) => p.imageDescription).toList();
 
       // Validate page order
       for (int i = 0; i < sortedPages.length; i++) {
@@ -252,9 +248,7 @@ class GenerativeAIService {
           results.add(imageData);
 
           if (imageData != null) {
-            Logger.info(
-              '$batchName: Page $pageNumber generated successfully',
-            );
+            Logger.info('$batchName: Page $pageNumber generated successfully');
           } else {
             Logger.warning('$batchName: Page $pageNumber returned null');
           }
@@ -275,19 +269,13 @@ class GenerativeAIService {
   }
 
   /// Generate a single image with consistent character descriptions.
-  Future<String?> _generateSingleImage(
-    String prompt,
-    String apiKey,
-  ) async {
+  Future<String?> _generateSingleImage(String prompt, String apiKey) async {
     try {
       final response = await http.post(
         Uri.parse(
           'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict',
         ),
-        headers: {
-          'x-goog-api-key': apiKey,
-          'Content-Type': 'application/json',
-        },
+        headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
         body: jsonEncode({
           'instances': [
             {'prompt': prompt},
@@ -357,10 +345,7 @@ INSTRUCTIONS:
   }
 
   /// Build the prompt for story outline generation
-  String _buildOutlinePrompt(
-    GamePreferences preferences,
-    String? contextTag,
-  ) {
+  String _buildOutlinePrompt(GamePreferences preferences, String? contextTag) {
     final themes = preferences.themes.join(', ');
     final values = preferences.values?.join(', ') ?? 'kindness and courage';
 
@@ -501,7 +486,8 @@ RESPONSE FORMAT (MUST be valid JSON):
         pages: pages,
         characters: characters,
         artStyleInstruction:
-            decoded['art_style_instruction'] as String? ?? 'children\'s book style',
+            decoded['art_style_instruction'] as String? ??
+            'children\'s book style',
         colorPalette: decoded['color_palette'] as String? ?? 'bright colors',
         visualSeed: visualSeed,
         createdAt: DateTime.now(),
@@ -705,11 +691,9 @@ RESPONSE FORMAT (MUST be valid JSON):
             'responseModalities': ['AUDIO'],
             'speechConfig': {
               'voiceConfig': {
-                'prebuiltVoiceConfig': {
-                  'voiceName': 'Puck',
-                }
-              }
-            }
+                'prebuiltVoiceConfig': {'voiceName': 'Puck'},
+              },
+            },
           },
         }),
       );
@@ -722,15 +706,18 @@ RESPONSE FORMAT (MUST be valid JSON):
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final audioBase64 = data['candidates']?[0]?['content']?['parts']?[0]
-          ?['inlineData']?['data'] as String?;
+      final audioBase64 =
+          data['candidates']?[0]?['content']?['parts']?[0]?['inlineData']?['data']
+              as String?;
 
       if (audioBase64 == null) {
         Logger.error('No audio data in Gemini TTS response');
         return null;
       }
 
-      Logger.info('Audio generated successfully, uploading to Cloud Storage...');
+      Logger.info(
+        'Audio generated successfully, uploading to Cloud Storage...',
+      );
 
       // Ensure user is authenticated before upload
       await _ensureAuthenticated();
@@ -765,7 +752,7 @@ RESPONSE FORMAT (MUST be valid JSON):
   Future<void> _ensureAuthenticated() async {
     try {
       final user = FirebaseAuth.instance.currentUser;
-      
+
       if (user != null) {
         Logger.info('User already authenticated: ${user.uid}');
         return;
@@ -802,7 +789,6 @@ RESPONSE FORMAT (MUST be valid JSON):
       (chunkSize >> 16) & 0xff,
       (chunkSize >> 24) & 0xff,
       0x57, 0x41, 0x56, 0x45, // "WAVE"
-
       // "fmt " sub-chunk
       0x66, 0x6d, 0x74, 0x20, // "fmt "
       0x10, 0x00, 0x00, 0x00, // Subchunk1Size (16 for PCM)
@@ -818,7 +804,6 @@ RESPONSE FORMAT (MUST be valid JSON):
       (byteRate >> 24) & 0xff,
       blockAlign & 0xff, 0x00, // BlockAlign
       bitsPerSample & 0xff, 0x00, // BitsPerSample
-
       // "data" sub-chunk
       0x64, 0x61, 0x74, 0x61, // "data"
       subchunk2Size & 0xff,

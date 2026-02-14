@@ -67,81 +67,110 @@ class FirestoreStoryRepository implements StoryRepository {
         return null;
       }
 
-      // Generate story content
-      final story = await _genaiService.generateStoryText(
+      // ============================================================
+      // PHASE 1: Generate Story Outline (8-12s)
+      // ============================================================
+      Logger.info('Phase 1: Creating story structure...');
+      final startTime = DateTime.now();
+
+      final outline = await _genaiService.generateStoryOutline(
         preferences,
         contextTag: contextTag,
       );
 
-      if (story == null) {
-        Logger.warning('Story generation returned null');
+      if (outline == null) {
+        Logger.warning('Outline generation returned null');
         return null;
       }
 
-      // Generate images for each page
-      final imageDescriptions =
-          story.metadata?['image_descriptions'] as List? ?? [];
-      Logger.info('Image descriptions found: ${imageDescriptions.length}');
-
-      for (
-        int i = 0;
-        i < story.pages.length && i < imageDescriptions.length;
-        i++
-      ) {
-        final description = imageDescriptions[i] as String;
-        Logger.info('Generating image for page ${i + 1}: $description');
-
-        // Get base64 image data from Gemini
-        final base64ImageData = await _genaiService.generateStoryImage(
-          description,
-        );
-
-        if (base64ImageData != null) {
-          // Upload to Firebase Storage
-          final storageUrl = await _storageService.uploadImage(
-            childId: preferences.id!,
-            storyId: story.id,
-            pageNumber: i + 1,
-            base64ImageData: base64ImageData,
-          );
-
-          Logger.info(
-            'Image generation result for page ${i + 1}: ${storageUrl != null ? 'SUCCESS' : 'FAILED'}',
-          );
-
-          if (storageUrl != null) {
-            story.pages[i] = StoryPage(
-              pageNumber: story.pages[i].pageNumber,
-              text: story.pages[i].text,
-              imageUrl: storageUrl,
-              audioUrl: story.pages[i].audioUrl,
-              createdAt: story.pages[i].createdAt,
-            );
-          }
-        } else {
-          Logger.info('Image generation result for page ${i + 1}: FAILED');
-        }
-      }
-      Logger.info('Image generation complete for all pages');
-
-      // Generate audio for story text
-      final audioUrl = await _genaiService.generateAudio(
-        story.pages.map((p) => p.text).join(' '),
+      final phase1Duration =
+          DateTime.now().difference(startTime).inSeconds;
+      Logger.success(
+        'Outline created with ${outline.characters.length} characters in ${phase1Duration}s',
       );
-      if (audioUrl != null) {
-        for (var i = 0; i < story.pages.length; i++) {
-          story.pages[i] = StoryPage(
-            pageNumber: story.pages[i].pageNumber,
-            text: story.pages[i].text,
-            imageUrl: story.pages[i].imageUrl,
-            audioUrl: audioUrl, // Same audio for all pages for simplicity
-            createdAt: story.pages[i].createdAt,
+
+      // ============================================================
+      // PHASE 2: Parallel Generation (38-52s)
+      // Narrative + Images (2 parallel batches) + Audio
+      // ============================================================
+      Logger.info('Phase 2: Generating narrative, images, and audio...');
+      final phase2StartTime = DateTime.now();
+
+      // Execute all three in parallel
+      final results = await Future.wait([
+        _genaiService.generateStoryNarrative(
+          outline,
+          preferences,
+          contextTag: contextTag,
+        ),
+        _genaiService.generateStoryImagesParallel(outline, preferences),
+        _genaiService.generateAudio(outline.toSummaryText()),
+      ]);
+
+      final narrative = results[0] as StoryModel?;
+      final imageUrls = results[1] as List<String?>;
+      final audioUrl = results[2] as String?;
+
+      if (narrative == null) {
+        Logger.warning('Narrative generation returned null');
+        return null;
+      }
+
+      Logger.success('Parallel generation completed');
+      final phase2Duration =
+          DateTime.now().difference(phase2StartTime).inSeconds;
+      Logger.info('Phase 2 took: ${phase2Duration}s');
+
+      // ============================================================
+      // PHASE 3: Finalize Story (map images and combine results)
+      // ============================================================
+      Logger.info('Phase 3: Finalizing your story...');
+
+      // Map images to pages with explicit validation
+      Logger.info('Mapping images to pages...');
+      for (int i = 0; i < narrative.pages.length; i++) {
+        if (i < imageUrls.length && imageUrls[i] != null) {
+          final pageNum = i + 1;
+          Logger.info('Mapped: Page $pageNum ← imageUrls[$i] ✓');
+
+          // Update page with image URL from generated array
+          narrative.pages[i] = StoryPage(
+            pageNumber: narrative.pages[i].pageNumber,
+            text: narrative.pages[i].text,
+            imageUrl: imageUrls[i],
+            audioUrl: audioUrl, // Apply audio to all pages
+            createdAt: narrative.pages[i].createdAt,
+          );
+        } else {
+          Logger.warning(
+            'Image not available for page ${i + 1} - skipping image URL update',
           );
         }
       }
 
-      Logger.info('Story generated with ${story.pages.length} pages');
-      return story;
+      // Create final story with outline stored for future reference
+      final finalStory = StoryModel(
+        id: narrative.id,
+        title: narrative.title,
+        description: narrative.description,
+        pages: narrative.pages,
+        sessionType: narrative.sessionType,
+        metadata: narrative.metadata,
+        ready: true,
+        priority: 2,
+        createdAt: DateTime.now(),
+        generatedAt: DateTime.now(),
+        outline: outline, // Store outline in final story
+      );
+
+      final totalDuration = DateTime.now().difference(startTime).inSeconds;
+
+      Logger.success(
+        'Story generated successfully (${totalDuration}s total): ${finalStory.pages.length} pages with outline',
+      );
+      Logger.info('Phase breakdown: P1=${phase1Duration}s, P2=${phase2Duration}s');
+
+      return finalStory;
     } catch (e) {
       Logger.error('Failed to generate new story: $e');
       return null;
