@@ -126,13 +126,17 @@ class MyApp extends StatelessWidget {
         // Handle dynamic routes with parameters
         if (settings.name?.startsWith('/storybook') == true) {
           final uri = Uri.parse(settings.name!);
+          final parentUid = uri.queryParameters['parentUid'] ?? '';
           final childId = uri.queryParameters['childId'] ?? '';
           final sessionId = uri.queryParameters['sessionId'] ?? '';
 
-          if (childId.isNotEmpty && sessionId.isNotEmpty) {
+          if (parentUid.isNotEmpty && childId.isNotEmpty && sessionId.isNotEmpty) {
             return MaterialPageRoute(
-              builder: (context) =>
-                  StorybookScreen(childId: childId, sessionId: sessionId),
+              builder: (context) => StorybookScreen(
+                parentUid: parentUid,
+                childId: childId,
+                sessionId: sessionId,
+              ),
             );
           }
         }

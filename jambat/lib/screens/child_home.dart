@@ -77,27 +77,46 @@ class _ChildHomeState extends State<ChildHome> {
       // Generate story via ViewModel
       if (mounted) {
         final viewModel = context.read<StoryViewModel>();
-        await viewModel.generateNewStory(_childId!, prefs, contextTag: 'test');
+        final parentUid = _auth.currentUser?.uid;
+        
+        if (parentUid == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Not authenticated')),
+          );
+          Navigator.pop(context);
+          return;
+        }
+        
+        await viewModel.generateNewStory(
+          parentUid,
+          _childId!,
+          prefs,
+          contextTag: 'test',
+        );
 
         if (mounted) {
           Navigator.pop(context); // Close loading dialog
 
           // Check if story was generated successfully
           if (viewModel.currentStory != null) {
+            final storyTitle = viewModel.currentStory!.title;
+            final storyId = viewModel.currentStory!.id;
+
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(
-                  'Story "${viewModel.currentStory!.title}" generated! Loading...',
-                ),
+                content: Text('Story "$storyTitle" generated! Loading...'),
                 duration: const Duration(seconds: 2),
               ),
             );
+
+            // Refresh sessions list to show the new story
+            await _loadSessions();
 
             // Navigate to storybook with generated story ID
             if (mounted) {
               Navigator.pushNamed(
                 context,
-                '/storybook?childId=$_childId&sessionId=${viewModel.currentStory!.id}',
+                '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$storyId',
               );
             }
           }
@@ -198,9 +217,18 @@ class _ChildHomeState extends State<ChildHome> {
                                 ),
                                 trailing: const Icon(Icons.arrow_forward),
                                 onTap: () {
+                                  final parentUid = _auth.currentUser?.uid;
+                                  if (parentUid == null) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Not authenticated'),
+                                      ),
+                                    );
+                                    return;
+                                  }
                                   Navigator.pushNamed(
                                     context,
-                                    '/storybook?childId=$_childId&sessionId=$sessionId',
+                                    '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$sessionId',
                                   );
                                 },
                               ),

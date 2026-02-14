@@ -3,7 +3,7 @@ import '../models/preferences.dart';
 
 abstract class StoryRepository {
   /// Fetch a story from the buffer by session ID
-  Future<StoryModel?> fetchStoryFromBuffer(String childId, String sessionId);
+  Future<StoryModel?> fetchStoryFromBuffer(String parentUid, String childId, String sessionId);
 
   /// Generate a new story based on preferences
   Future<StoryModel?> generateNewStory(
@@ -12,7 +12,7 @@ abstract class StoryRepository {
   });
 
   /// Cache a story to Firestore
-  Future<void> cacheStory(String childId, StoryModel story);
+  Future<void> cacheStory(String parentUid, String childId, StoryModel story);
 
   /// Save game session log (engagement metrics)
   Future<void> saveSessionLog(
@@ -32,4 +32,7 @@ abstract class StoryRepository {
 
   /// Delete a story from buffer
   Future<void> deleteStory(String storyId);
+
+  /// Fetch all stories read by a child (with session logs)
+  Future<List<Map<String, dynamic>>> fetchStoryHistory(String childId);
 }

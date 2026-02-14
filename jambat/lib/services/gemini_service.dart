@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -169,43 +170,34 @@ class GenerativeAIService {
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final audioData = data['candidates']?[0]?['content']?['parts']?[0]
-          ?['inlineData'] as Map<String, dynamic>?;
-
-      if (audioData == null) {
-        Logger.error('No audio data in Gemini TTS response');
-        return null;
-      }
-
-      final audioBase64 = audioData['data'] as String?;
-      final mimeType = audioData['mimeType'] as String? ?? 'audio/mpeg';
+      final audioBase64 = data['candidates']?[0]?['content']?['parts']?[0]
+          ?['inlineData']?['data'] as String?;
 
       if (audioBase64 == null) {
         Logger.error('No audio data in Gemini TTS response');
         return null;
       }
 
-      Logger.info(
-        'Audio generated successfully (MIME: $mimeType), uploading to Cloud Storage...',
-      );
+      Logger.info('Audio generated successfully, uploading to Cloud Storage...');
 
       // Ensure user is authenticated before upload
       await _ensureAuthenticated();
 
-      // Convert base64 to bytes
-      final audioBytes = base64Decode(audioBase64);
+      // Convert base64 to bytes (raw PCM data)
+      final pcmBytes = base64Decode(audioBase64);
 
-      // Determine file extension based on MIME type
-      final fileExtension = _getFileExtensionFromMimeType(mimeType);
+      // Wrap raw PCM data in WAV container
+      // Gemini TTS outputs: s16le 24000Hz mono
+      final wavBytes = _wrapPcmInWav(pcmBytes, sampleRate: 24000, channels: 1);
 
       // Generate storage path
       final storagePath = storyId != null && pageNumber != null
-          ? 'stories/$storyId/audio/page_$pageNumber.$fileExtension'
-          : 'audio/${DateTime.now().millisecondsSinceEpoch}.$fileExtension';
+          ? 'stories/$storyId/audio/page_$pageNumber.wav'
+          : 'audio/${DateTime.now().millisecondsSinceEpoch}.wav';
 
       // Upload to Firebase Cloud Storage
       final storageRef = FirebaseStorage.instance.ref().child(storagePath);
-      await storageRef.putData(audioBytes, SettableMetadata(contentType: mimeType));
+      await storageRef.putData(wavBytes);
 
       final downloadUrl = await storageRef.getDownloadURL();
       Logger.info('Audio uploaded to Cloud Storage: $downloadUrl');
@@ -214,24 +206,6 @@ class GenerativeAIService {
     } catch (e) {
       Logger.error('Failed to generate audio: $e');
       return null;
-    }
-  }
-
-  /// Get file extension based on MIME type
-  String _getFileExtensionFromMimeType(String mimeType) {
-    switch (mimeType) {
-      case 'audio/mpeg':
-      case 'audio/mp3':
-        return 'mp3';
-      case 'audio/wav':
-      case 'audio/x-wav':
-        return 'wav';
-      case 'audio/ogg':
-        return 'ogg';
-      case 'audio/webm':
-        return 'webm';
-      default:
-        return 'mp3'; // Default to mp3
     }
   }
 
@@ -253,6 +227,60 @@ class GenerativeAIService {
       Logger.error('Authentication error: $e');
       rethrow;
     }
+  }
+
+  /// Wrap raw PCM audio data in WAV file format
+  /// Gemini TTS returns raw PCM (s16le format)
+  Uint8List _wrapPcmInWav(
+    List<int> pcmData, {
+    int sampleRate = 24000,
+    int channels = 1,
+    int bitsPerSample = 16,
+  }) {
+    final byteRate = sampleRate * channels * (bitsPerSample ~/ 8);
+    final blockAlign = channels * (bitsPerSample ~/ 8);
+    final subchunk2Size = pcmData.length;
+    final chunkSize = 36 + subchunk2Size;
+
+    final wavHeader = <int>[
+      // "RIFF" chunk descriptor
+      0x52, 0x49, 0x46, 0x46, // "RIFF"
+      chunkSize & 0xff,
+      (chunkSize >> 8) & 0xff,
+      (chunkSize >> 16) & 0xff,
+      (chunkSize >> 24) & 0xff,
+      0x57, 0x41, 0x56, 0x45, // "WAVE"
+
+      // "fmt " sub-chunk
+      0x66, 0x6d, 0x74, 0x20, // "fmt "
+      0x10, 0x00, 0x00, 0x00, // Subchunk1Size (16 for PCM)
+      0x01, 0x00, // AudioFormat (1 for PCM)
+      channels & 0xff, 0x00, // NumChannels
+      sampleRate & 0xff,
+      (sampleRate >> 8) & 0xff,
+      (sampleRate >> 16) & 0xff,
+      (sampleRate >> 24) & 0xff,
+      byteRate & 0xff,
+      (byteRate >> 8) & 0xff,
+      (byteRate >> 16) & 0xff,
+      (byteRate >> 24) & 0xff,
+      blockAlign & 0xff, 0x00, // BlockAlign
+      bitsPerSample & 0xff, 0x00, // BitsPerSample
+
+      // "data" sub-chunk
+      0x64, 0x61, 0x74, 0x61, // "data"
+      subchunk2Size & 0xff,
+      (subchunk2Size >> 8) & 0xff,
+      (subchunk2Size >> 16) & 0xff,
+      (subchunk2Size >> 24) & 0xff,
+    ];
+
+    Logger.info(
+      'Creating WAV file: ${pcmData.length} bytes PCM, '
+      '${sampleRate}Hz, $channels ch, ${bitsPerSample}bit',
+    );
+
+    return Uint8List.fromList([...wavHeader, ...pcmData]);
   }
 
   /// Build the prompt for story generation

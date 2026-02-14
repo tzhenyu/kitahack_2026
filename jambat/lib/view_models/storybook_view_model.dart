@@ -66,14 +66,14 @@ class StoryViewModel extends ChangeNotifier {
   }
 
   /// Load a story from the buffer
-  Future<void> loadStory(String childId, String sessionId) async {
+  Future<void> loadStory(String parentUid, String childId, String sessionId) async {
     _setLoading(true);
     _clearError();
     _startTime = DateTime.now().millisecondsSinceEpoch;
 
     try {
       Logger.info('Loading story: $sessionId');
-      var story = await _repository.fetchStoryFromBuffer(childId, sessionId);
+      var story = await _repository.fetchStoryFromBuffer(parentUid, childId, sessionId);
 
       if (story == null) {
         Logger.warning('Story not found, using fallback');
@@ -95,6 +95,7 @@ class StoryViewModel extends ChangeNotifier {
 
   /// Generate and load a new story
   Future<void> generateNewStory(
+    String parentUid,
     String childId,
     GamePreferences preferences, {
     String? contextTag,
@@ -115,7 +116,7 @@ class StoryViewModel extends ChangeNotifier {
         story = FallbackStoryRepository.createFallbackStory(preferences);
       } else {
         // Cache the story
-        await _repository.cacheStory(childId, story);
+        await _repository.cacheStory(parentUid, childId, story);
         Logger.info('Story generated and cached: ${story.title}');
       }
 

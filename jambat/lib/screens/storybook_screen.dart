@@ -5,12 +5,14 @@ import '../widgets/story_page_widget.dart';
 import '../widgets/audio_player_widget.dart';
 
 class StorybookScreen extends StatefulWidget {
+  final String parentUid;
   final String childId;
   final String sessionId;
   final bool autoGenerateIfMissing;
 
   const StorybookScreen({
     Key? key,
+    required this.parentUid,
     required this.childId,
     required this.sessionId,
     this.autoGenerateIfMissing = false,
@@ -36,7 +38,7 @@ class _StorybookScreenState extends State<StorybookScreen> {
 
   void _loadStory() {
     final viewModel = context.read<StoryViewModel>();
-    viewModel.loadStory(widget.childId, widget.sessionId);
+    viewModel.loadStory(widget.parentUid, widget.childId, widget.sessionId);
   }
 
   @override
