@@ -130,12 +130,12 @@ void main() {
 
         // All characters should be available for image prompts
         expect(outline.characters, hasLength(2));
-        
+
         // Create character prompts for image generation
         final characterBlock = outline.characters
             .map((c) => '${c.name}: ${c.appearance}')
             .join(', ');
-        
+
         expect(characterBlock, contains('Ali'));
         expect(characterBlock, contains('Wise Owl'));
       });
@@ -214,57 +214,61 @@ void main() {
     });
 
     group('Character Consistency', () {
-      test('applies consistent character descriptions across image prompts', () {
-        final ali = CharacterDescription(
-          name: 'Ali',
-          appearance: '7-year-old boy with brown skin, big brown eyes, black hair',
-          personality: 'curious, brave',
-          role: 'protagonist',
-          visualReference: 'children\'s book style, friendly expression',
-        );
-
-        final outline = StoryOutline(
-          id: 'consistency-test',
-          title: 'Ali\'s Adventure',
-          description: 'Test consistency',
-          pages: [
-            OutlinePage(
-              pageNumber: 1,
-              summary: 'Page 1',
-              imageDescription: 'Ali in garden',
-              sceneContext: 'Garden scene',
-            ),
-            OutlinePage(
-              pageNumber: 2,
-              summary: 'Page 2',
-              imageDescription: 'Ali in forest',
-              sceneContext: 'Forest scene',
-            ),
-          ],
-          characters: [ali],
-          artStyleInstruction: 'watercolor style',
-          colorPalette: 'warm colors',
-          visualSeed: 12345,
-          createdAt: DateTime.now(),
-        );
-
-        // Build prompts for each page (simulating image generation)
-        for (final page in outline.pages) {
-          // Character block should be identical for every page
-          final characterBlock = outline.characters
-              .map((c) => '${c.name}: ${c.appearance}')
-              .join(', ');
-
-          // Verify character description is consistent
-          expect(
-            characterBlock,
-            'Ali: 7-year-old boy with brown skin, big brown eyes, black hair',
+      test(
+        'applies consistent character descriptions across image prompts',
+        () {
+          final ali = CharacterDescription(
+            name: 'Ali',
+            appearance:
+                '7-year-old boy with brown skin, big brown eyes, black hair',
+            personality: 'curious, brave',
+            role: 'protagonist',
+            visualReference: 'children\'s book style, friendly expression',
           );
 
-          // Verify character appears in every image prompt
-          expect(characterBlock, contains('Ali'));
-        }
-      });
+          final outline = StoryOutline(
+            id: 'consistency-test',
+            title: 'Ali\'s Adventure',
+            description: 'Test consistency',
+            pages: [
+              OutlinePage(
+                pageNumber: 1,
+                summary: 'Page 1',
+                imageDescription: 'Ali in garden',
+                sceneContext: 'Garden scene',
+              ),
+              OutlinePage(
+                pageNumber: 2,
+                summary: 'Page 2',
+                imageDescription: 'Ali in forest',
+                sceneContext: 'Forest scene',
+              ),
+            ],
+            characters: [ali],
+            artStyleInstruction: 'watercolor style',
+            colorPalette: 'warm colors',
+            visualSeed: 12345,
+            createdAt: DateTime.now(),
+          );
+
+          // Build prompts for each page (simulating image generation)
+          for (final page in outline.pages) {
+            // Character block should be identical for every page
+            final characterBlock = outline.characters
+                .map((c) => '${c.name}: ${c.appearance}')
+                .join(', ');
+
+            // Verify character description is consistent
+            expect(
+              characterBlock,
+              'Ali: 7-year-old boy with brown skin, big brown eyes, black hair',
+            );
+
+            // Verify character appears in every image prompt
+            expect(characterBlock, contains('Ali'));
+          }
+        },
+      );
 
       test('preserves character visual reference across image batches', () {
         final characters = [
@@ -309,8 +313,13 @@ void main() {
         expect(batch2Pages.length, 4);
 
         // Character descriptions should be identical for both batches
-        final characterPrompt = characters.map((c) => c.toPromptText()).join('\n');
-        expect(characterPrompt, contains('children\'s book illustration style'));
+        final characterPrompt = characters
+            .map((c) => c.toPromptText())
+            .join('\n');
+        expect(
+          characterPrompt,
+          contains('children\'s book illustration style'),
+        );
       });
     });
 
@@ -345,12 +354,15 @@ void main() {
         );
 
         // Even if image generation fails, outline and narrative can exist
-        List<String?> images = [null, null]; // Simulating failed image generation
+        List<String?> images = [
+          null,
+          null,
+        ]; // Simulating failed image generation
 
         // Story should still be valid
         expect(outline, isNotNull);
         expect(outline.pages, hasLength(1));
-        
+
         // Some images might be null, but story metadata exists
         expect(images, contains(null));
         expect(outline.toSummaryText(), isNotEmpty);

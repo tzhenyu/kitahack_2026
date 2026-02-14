@@ -99,11 +99,7 @@ void main() {
 
       test('orders pages by pageNumber after construction', () {
         // Create pages out of order
-        final pages = [
-          testPages[2],
-          testPages[0],
-          testPages[1],
-        ];
+        final pages = [testPages[2], testPages[0], testPages[1]];
 
         final outline = StoryOutline(
           id: 'test',
@@ -150,11 +146,7 @@ void main() {
 
       test('sorts pages by pageNumber before concatenating', () {
         // Create outline with unordered pages
-        final unorderedPages = [
-          testPages[2],
-          testPages[0],
-          testPages[1],
-        ];
+        final unorderedPages = [testPages[2], testPages[0], testPages[1]];
 
         final outline = StoryOutline(
           id: 'test',
@@ -332,8 +324,10 @@ void main() {
 
         expect(pagesMap, hasLength(3));
         expect(pagesMap[0]['page_number'], 1);
-        expect(pagesMap[0]['summary'],
-            'Ali discovers a mysterious glowing door');
+        expect(
+          pagesMap[0]['summary'],
+          'Ali discovers a mysterious glowing door',
+        );
       });
 
       test('toMap serializes characters correctly', () {
@@ -379,13 +373,11 @@ void main() {
         expect(deserialized.id, original.id);
         expect(deserialized.title, original.title);
         expect(deserialized.description, original.description);
-        expect(deserialized.artStyleInstruction,
-            original.artStyleInstruction);
+        expect(deserialized.artStyleInstruction, original.artStyleInstruction);
         expect(deserialized.colorPalette, original.colorPalette);
         expect(deserialized.visualSeed, original.visualSeed);
         expect(deserialized.pages, hasLength(original.pages.length));
-        expect(deserialized.characters,
-            hasLength(original.characters.length));
+        expect(deserialized.characters, hasLength(original.characters.length));
       });
 
       test('fromMap handles missing pages gracefully', () {
@@ -571,7 +563,7 @@ void main() {
             pageNumber: i + 1,
             summary:
                 'This is a very detailed summary of page ${i + 1} that is quite long and contains a lot of information about what happens in this particular page with multiple sentences and descriptive language. ' *
-                    3, // Repeat to make it longer
+                3, // Repeat to make it longer
             imageDescription: 'Very detailed description' * 5,
             sceneContext: 'Complex scene context with multiple elements' * 3,
           ),
@@ -600,57 +592,76 @@ void main() {
         final outline = StoryOutline(
           id: 'alis-adventure',
           title: 'Ali\'s Magical Discovery',
-          description: 'A curious boy discovers a magical door and embarks on an adventure',
+          description:
+              'A curious boy discovers a magical door and embarks on an adventure',
           pages: [
             OutlinePage(
               pageNumber: 1,
-              summary: 'Ali discovers a mysterious glowing door in the garden at sunset',
-              imageDescription: 'Young boy standing in front of ornate wooden door with golden glow, surrounded by flowers, warm sunset lighting',
-              sceneContext: 'Garden at Ali\'s home, early evening, sense of wonder and discovery',
+              summary:
+                  'Ali discovers a mysterious glowing door in the garden at sunset',
+              imageDescription:
+                  'Young boy standing in front of ornate wooden door with golden glow, surrounded by flowers, warm sunset lighting',
+              sceneContext:
+                  'Garden at Ali\'s home, early evening, sense of wonder and discovery',
             ),
             OutlinePage(
               pageNumber: 2,
               summary: 'Ali opens the door and finds a magical realm',
-              imageDescription: 'Boy stepping through portal into vibrant magical forest with glowing plants',
-              sceneContext: 'Transition between real and magical world, shifting colors and light',
+              imageDescription:
+                  'Boy stepping through portal into vibrant magical forest with glowing plants',
+              sceneContext:
+                  'Transition between real and magical world, shifting colors and light',
             ),
             OutlinePage(
               pageNumber: 3,
               summary: 'Wise Owl appears and offers to be Ali\'s guide',
-              imageDescription: 'Wise owl with silver feathers appearing in magical forest, extending wing toward boy',
-              sceneContext: 'Magical forest with ethereal lighting, trees glow softly',
+              imageDescription:
+                  'Wise owl with silver feathers appearing in magical forest, extending wing toward boy',
+              sceneContext:
+                  'Magical forest with ethereal lighting, trees glow softly',
             ),
             OutlinePage(
               pageNumber: 4,
               summary: 'Together they explore the magical kingdom',
-              imageDescription: 'Ali and Owl walking through fantastic landscape with floating islands and waterfall',
-              sceneContext: 'Surreal magical landscape with wonder and awe atmosphere',
+              imageDescription:
+                  'Ali and Owl walking through fantastic landscape with floating islands and waterfall',
+              sceneContext:
+                  'Surreal magical landscape with wonder and awe atmosphere',
             ),
             OutlinePage(
               pageNumber: 5,
-              summary: 'Ali learns valuable lesson about curiosity and friendship',
-              imageDescription: 'Boy and owl together watching sunset over magical realm, moment of understanding',
-              sceneContext: 'High vantage point with sweeping view, peaceful and reflective mood',
+              summary:
+                  'Ali learns valuable lesson about curiosity and friendship',
+              imageDescription:
+                  'Boy and owl together watching sunset over magical realm, moment of understanding',
+              sceneContext:
+                  'High vantage point with sweeping view, peaceful and reflective mood',
             ),
           ],
           characters: [
             CharacterDescription(
               name: 'Ali',
-              appearance: '7-year-old boy with brown skin, big brown eyes, short curly black hair, wearing red polo shirt and blue shorts with white sneakers',
+              appearance:
+                  '7-year-old boy with brown skin, big brown eyes, short curly black hair, wearing red polo shirt and blue shorts with white sneakers',
               personality: 'curious, brave, kind, loves asking questions',
               role: 'protagonist',
-              visualReference: 'children\'s book illustration style, warm colors, friendly expression',
+              visualReference:
+                  'children\'s book illustration style, warm colors, friendly expression',
             ),
             CharacterDescription(
               name: 'Wise Owl',
-              appearance: 'large owl with silver feathers, ancient wise eyes, subtle golden aura around wings',
+              appearance:
+                  'large owl with silver feathers, ancient wise eyes, subtle golden aura around wings',
               personality: 'knowledgeable, patient, mystical, protective',
               role: 'mentor',
-              visualReference: 'magical realism illustration, peaceful presence, ethereal quality',
+              visualReference:
+                  'magical realism illustration, peaceful presence, ethereal quality',
             ),
           ],
-          artStyleInstruction: 'watercolor children\'s book style with soft edges, emphasis on warm and magical colors, friendly and welcoming atmosphere',
-          colorPalette: 'warm browns and tans, sky blue, forest green, golden yellow, sunset oranges, magical purples and silvers',
+          artStyleInstruction:
+              'watercolor children\'s book style with soft edges, emphasis on warm and magical colors, friendly and welcoming atmosphere',
+          colorPalette:
+              'warm browns and tans, sky blue, forest green, golden yellow, sunset oranges, magical purples and silvers',
           visualSeed: 12345,
           createdAt: DateTime(2024, 1, 15),
         );
@@ -687,8 +698,9 @@ void main() {
         expect(outline.characters, hasLength(2));
 
         // Character names should be findable in outline text (for prompt building)
-        final charPrompts =
-            outline.characters.map((c) => c.toPromptText()).join('\n');
+        final charPrompts = outline.characters
+            .map((c) => c.toPromptText())
+            .join('\n');
         expect(charPrompts, contains('Ali'));
         expect(charPrompts, contains('Wise Owl'));
       });

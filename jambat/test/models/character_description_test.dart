@@ -65,7 +65,8 @@ void main() {
         );
 
         final prompt = char.toPromptText();
-        final expectedFormat = 'Luna: young girl with silver hair, magical illustration style';
+        final expectedFormat =
+            'Luna: young girl with silver hair, magical illustration style';
 
         expect(prompt, expectedFormat);
       });
@@ -362,8 +363,10 @@ void main() {
         expect(ali.role, 'protagonist');
         expect(ali.toPromptText(), contains('7-year-old'));
         expect(ali.toPromptText(), contains('red polo'));
-        expect(ali.toPromptText(),
-            contains('children\'s book illustration style'));
+        expect(
+          ali.toPromptText(),
+          contains('children\'s book illustration style'),
+        );
       });
 
       test('models supporting characters', () {
