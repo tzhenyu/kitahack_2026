@@ -1,22 +1,25 @@
-import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/story_model.dart';
 import '../models/story_page.dart';
 import '../models/preferences.dart';
 import '../services/gemini_service.dart';
 import '../services/firestore_service.dart';
+import '../services/storage_service.dart';
 import '../services/logger_service.dart';
 import 'story_repository.dart';
 
 class FirestoreStoryRepository implements StoryRepository {
   final GenerativeAIService _genaiService;
+  final StorageService _storageService;
   final FirebaseFirestore _firestore;
 
   FirestoreStoryRepository({
     required GenerativeAIService genaiService,
     required FirestoreService firestoreService,
+    StorageService? storageService,
     FirebaseFirestore? firestore,
   }) : _genaiService = genaiService,
+       _storageService = storageService ?? StorageService(),
        _firestore = firestore ?? FirebaseFirestore.instance;
 
   @override
@@ -120,26 +123,43 @@ class FirestoreStoryRepository implements StoryRepository {
       // ============================================================
       Logger.info('Phase 3: Finalizing your story...');
 
-      // Map images to pages with explicit validation
-      Logger.info('Mapping images to pages...');
-      for (int i = 0; i < narrative.pages.length; i++) {
-        if (i < imageUrls.length && imageUrls[i] != null) {
-          final pageNum = i + 1;
-          Logger.info('Mapped: Page $pageNum ← imageUrls[$i] ✓');
+      // Upload base64 images to Firebase Storage and map URLs to pages
+      Logger.info('Uploading images to Storage and mapping to pages...');
+      final childId = preferences.id ?? 'unknown_child';
+      final storyId = narrative.id;
 
-          // Update page with image URL from generated array
-          narrative.pages[i] = StoryPage(
-            pageNumber: narrative.pages[i].pageNumber,
-            text: narrative.pages[i].text,
-            imageUrl: imageUrls[i],
-            audioUrl: audioUrl, // Apply audio to all pages
-            createdAt: narrative.pages[i].createdAt,
+      for (int i = 0; i < narrative.pages.length; i++) {
+        String? storageUrl;
+
+        if (i < imageUrls.length && imageUrls[i] != null) {
+          // Upload base64 image data to Firebase Storage
+          storageUrl = await _storageService.uploadImage(
+            childId: childId,
+            storyId: storyId,
+            pageNumber: i + 1,
+            base64ImageData: imageUrls[i]!,
           );
+
+          if (storageUrl != null) {
+            Logger.info('Mapped: Page ${i + 1} ← Storage URL ✓');
+          } else {
+            Logger.warning(
+              'Image upload failed for page ${i + 1} - skipping image URL',
+            );
+          }
         } else {
           Logger.warning(
             'Image not available for page ${i + 1} - skipping image URL update',
           );
         }
+
+        // Update page with Storage URL (not raw base64) and audio
+        narrative.pages[i] = StoryPage(
+          pageNumber: narrative.pages[i].pageNumber,
+          text: narrative.pages[i].text,
+          imageUrl: storageUrl,
+          audioUrl: audioUrl,
+        );
       }
 
       // Create final story with outline stored for future reference
@@ -191,31 +211,68 @@ class FirestoreStoryRepository implements StoryRepository {
       _validateStoryDataForFirestore(sanitizedMap);
 
       Logger.info('Story data validated, writing to Firestore...');
-      
-      // Debug: Log the actual structure being sent
-      try {
-        final jsonString = jsonEncode(sanitizedMap);
-        Logger.info('Sanitized data size: ${jsonString.length} bytes');
-        // Log first 500 chars to see structure
-        if (jsonString.length > 500) {
-          Logger.info('Data preview: ${jsonString.substring(0, 500)}...');
+
+      // Debug: Dump the entire sanitized structure
+      Logger.info('Sanitized data has ${sanitizedMap.keys.length} fields');
+      for (final entry in sanitizedMap.entries) {
+        if (entry.key == 'pages') {
+          Logger.info(
+            'Field "${entry.key}": List with ${(entry.value as List).length} items',
+          );
+        } else if (entry.key == 'metadata') {
+          final meta = entry.value as Map<String, dynamic>;
+          Logger.info(
+            'Field "${entry.key}": Map with keys: ${meta.keys.join(", ")}',
+          );
         } else {
-          Logger.info('Full data: $jsonString');
+          Logger.info(
+            'Field "${entry.key}": ${entry.value.runtimeType} = ${entry.value}',
+          );
         }
-      } catch (jsonError) {
-        Logger.error('Failed to encode data as JSON: $jsonError');
-        Logger.info('This suggests non-JSON-serializable objects in the data');
-        // Try to identify the problematic field
-        for (final entry in sanitizedMap.entries) {
-          try {
-            jsonEncode({entry.key: entry.value});
-            Logger.info('✓ Field "${entry.key}" is JSON-serializable');
-          } catch (e) {
-            Logger.error('✗ Field "${entry.key}" is NOT JSON-serializable: $e');
-          }
-        }
-        rethrow;
       }
+
+      // BUILD DOCUMENT FROM SCRATCH - Absolutely no nested references
+      final firestoreDoc = <String, dynamic>{
+        'title': sanitizedMap['title'] as String,
+        'description': sanitizedMap['description'] as String,
+        'session_type': sanitizedMap['session_type'] as String,
+        'ready': sanitizedMap['ready'] as bool,
+        'priority': sanitizedMap['priority'] as int,
+        'created_at': FieldValue.serverTimestamp(),
+      };
+
+      // Add metadata if present
+      if (sanitizedMap['metadata'] != null) {
+        final metadata = sanitizedMap['metadata'] as Map<String, dynamic>;
+        firestoreDoc['metadata'] = Map<String, dynamic>.from(metadata);
+      }
+
+      // Rebuild pages array explicitly
+      if (sanitizedMap['pages'] != null) {
+        final sourcePages = sanitizedMap['pages'] as List;
+        final firestorePages = <Map<String, dynamic>>[];
+
+        for (final page in sourcePages) {
+          final pageMap = page as Map<String, dynamic>;
+          final firestorePage = <String, dynamic>{
+            'page_number': pageMap['page_number'] as int,
+            'text': pageMap['text'] as String,
+          };
+
+          if (pageMap['image_url'] != null) {
+            firestorePage['image_url'] = pageMap['image_url'] as String;
+          }
+          if (pageMap['audio_url'] != null) {
+            firestorePage['audio_url'] = pageMap['audio_url'] as String;
+          }
+
+          firestorePages.add(firestorePage);
+        }
+
+        firestoreDoc['pages'] = firestorePages;
+      }
+
+      Logger.info('Rebuilt document with ${firestoreDoc.keys.length} fields');
 
       await _firestore
           .collection('users')
@@ -224,7 +281,7 @@ class FirestoreStoryRepository implements StoryRepository {
           .doc(childId)
           .collection('buffer_sessions')
           .doc(story.id)
-          .set(sanitizedMap);
+          .set(firestoreDoc);
 
       Logger.success('Story cached successfully');
     } catch (e) {
@@ -246,6 +303,13 @@ class FirestoreStoryRepository implements StoryRepository {
       // Skip outline completely
       if (key == 'outline') {
         Logger.info('Removing outline field from Firestore data');
+        continue;
+      }
+
+      // Skip timestamp fields - they cause serialization issues
+      // Firestore will auto-add timestamps when document is created
+      if (key == 'created_at' || key == 'generated_at') {
+        Logger.info('Skipping timestamp field: $key');
         continue;
       }
 
@@ -294,27 +358,84 @@ class FirestoreStoryRepository implements StoryRepository {
       // Handle pages array
       if (key == 'pages' && value is List) {
         final pages = <Map<String, dynamic>>[];
-        for (final page in value) {
+        final pagesList = value;
+        for (int idx = 0; idx < pagesList.length; idx++) {
+          final page = pagesList[idx];
           if (page is Map<String, dynamic>) {
+            // Log page structure before sanitization
+            Logger.info('Page $idx fields: ${page.keys.join(", ")}');
+
             // Only include safe page fields - exclude Timestamp objects
             final safePage = <String, dynamic>{
               'page_number': page['page_number'],
               'text': page['text'],
-              if (page['image_url'] != null) 'image_url': page['image_url'],
-              if (page['audio_url'] != null) 'audio_url': page['audio_url'],
-              // Note: created_at (Timestamp) is excluded to avoid nested entity errors
-              // Individual page timestamps aren't critical; story-level timestamps are sufficient
             };
+
+            // Add optional fields only if they're simple types
+            if (page['image_url'] != null) {
+              final imageUrl = page['image_url'];
+              if (imageUrl is String) {
+                safePage['image_url'] = imageUrl;
+              } else {
+                Logger.warning(
+                  'Page $idx image_url is not a string: ${imageUrl.runtimeType}',
+                );
+              }
+            }
+
+            if (page['audio_url'] != null) {
+              final audioUrl = page['audio_url'];
+              if (audioUrl is String) {
+                safePage['audio_url'] = audioUrl;
+              } else {
+                Logger.warning(
+                  'Page $idx audio_url is not a string: ${audioUrl.runtimeType}',
+                );
+              }
+            }
+
+            // Verify page_number and text are correct types
+            if (safePage['page_number'] is! int) {
+              Logger.warning(
+                'Page $idx page_number is not int: ${safePage['page_number'].runtimeType}',
+              );
+            }
+            if (safePage['text'] is! String) {
+              Logger.warning(
+                'Page $idx text is not String: ${safePage['text'].runtimeType}',
+              );
+            }
+
+            Logger.info(
+              'Page $idx sanitized fields: ${safePage.keys.join(", ")}',
+            );
             pages.add(safePage);
           }
         }
+        Logger.info('Total sanitized pages: ${pages.length}');
         sanitized[key] = pages;
         continue;
       }
 
-      // Copy all other simple fields
-      sanitized[key] = value;
+      // Explicitly whitelist simple top-level fields
+      if (key == 'title' ||
+          key == 'description' ||
+          key == 'session_type' ||
+          key == 'ready' ||
+          key == 'priority') {
+        // Only copy if it's a simple type
+        if (value is String || value is num || value is bool) {
+          sanitized[key] = value;
+        } else {
+          Logger.warning(
+            'Skipping non-simple field $key: ${value.runtimeType}',
+          );
+        }
+      }
     }
+
+    // Add server timestamp for creation time
+    sanitized['created_at'] = FieldValue.serverTimestamp();
 
     return sanitized;
   }
@@ -433,6 +554,7 @@ class FirestoreStoryRepository implements StoryRepository {
           .doc(childId)
           .collection('buffer_sessions')
           .where('ready', isEqualTo: true)
+          .orderBy('ready')
           .orderBy('priority', descending: true)
           .orderBy('created_at', descending: true)
           .get();

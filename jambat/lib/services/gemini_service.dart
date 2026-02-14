@@ -36,6 +36,8 @@ class GenerativeAIService {
       Logger.info('Generating story outline for ${preferences.name}...');
 
       final prompt = _buildOutlinePrompt(preferences, contextTag);
+      final schema = _getOutlineJsonSchema();
+
       final response = await http.post(
         Uri.parse(
           '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
@@ -53,6 +55,8 @@ class GenerativeAIService {
             'temperature': 0.7,
             'topP': 0.95,
             'maxOutputTokens': 2048,
+            'responseMimeType': 'application/json',
+            'responseSchema': schema,
           },
         }),
       );
@@ -75,7 +79,7 @@ class GenerativeAIService {
         return null;
       }
 
-      // Parse the JSON response into StoryOutline
+      // Parse the structured JSON response
       final outline = _parseOutlineResponse(text, preferences);
       if (outline != null) {
         Logger.success(
@@ -100,6 +104,8 @@ class GenerativeAIService {
       Logger.info('Generating narrative for ${outline.title}...');
 
       final prompt = _buildNarrativePrompt(outline, preferences);
+      final schema = _getNarrativeJsonSchema();
+
       final response = await http.post(
         Uri.parse(
           '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
@@ -117,6 +123,8 @@ class GenerativeAIService {
             'temperature': 0.7,
             'topP': 0.95,
             'maxOutputTokens': 3000,
+            'responseMimeType': 'application/json',
+            'responseSchema': schema,
           },
         }),
       );
@@ -139,7 +147,7 @@ class GenerativeAIService {
         return null;
       }
 
-      // Parse the JSON response into StoryModel
+      // Parse the structured JSON response
       final story = _parseNarrativeResponse(text, outline, preferences);
       if (story != null) {
         Logger.success('Narrative generated for ${story.pageCount} pages');
@@ -361,32 +369,16 @@ REQUIREMENTS:
 - Pages: 5-8 pages
 ${contextTag != null ? '- Context: $contextTag' : ''}
 
-RESPONSE FORMAT (MUST be valid JSON):
-{
-  "title": "Story Title",
-  "description": "One sentence summary",
-  "art_style_instruction": "Watercolor children's book illustration, bright colors, soft edges",
-  "color_palette": "warm browns, sky blue, forest green, sunset orange",
-  "characters": [
-    {
-      "name": "Character Name",
-      "appearance": "Detailed physical description including age, skin tone, hair, clothing, features",
-      "personality": "Key personality traits",
-      "role": "protagonist/mentor/sidekick/antagonist",
-      "visual_reference": "Art style notes"
-    }
-  ],
-  "pages": [
-    {
-      "page_number": 1,
-      "summary": "Brief plot summary (15-30 words)",
-      "image_description": "Detailed scene description for image generation",
-      "scene_context": "Location, time, mood"
-    }
-  ]
-}
+INSTRUCTIONS:
+1. Create a compelling title and description
+2. Define characters with EXTREMELY detailed physical descriptions for visual consistency
+3. Include protagonist, supporting characters, and optionally a mentor/sidekick
+4. Specify art style and color palette for image generation
+5. Create 5-8 page outlines with plot summaries and detailed scene descriptions
+6. Each page should advance the story with clear visual moments
+7. End with a positive moral or lesson about $values
 
-CRITICAL: Describe character appearance with EXTREME DETAIL for visual consistency.''';
+IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency.''';
   }
 
   /// Build the prompt for narrative expansion
@@ -419,33 +411,18 @@ INSTRUCTIONS:
 2. Use character names and traits consistently
 3. Language: ${preferences.motherTongue}
 4. Keep age-appropriate and fun
-
-RESPONSE FORMAT (MUST be valid JSON):
-{
-  "pages": [
-    {
-      "page_number": 1,
-      "text": "Full narrative text (50-100 words)..."
-    }
-  ]
-}''';
+5. Create smooth transitions between pages
+6. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}''';
   }
 
-  /// Parse outline response from Gemini
+  /// Parse outline response from Gemini (structured output)
   StoryOutline? _parseOutlineResponse(
     String response,
     GamePreferences preferences,
   ) {
     try {
-      // Extract JSON from response
-      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(response);
-      if (jsonMatch == null) {
-        Logger.warning('No JSON found in outline response');
-        return null;
-      }
-
-      final jsonStr = jsonMatch.group(0)!;
-      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+      // Response is already valid JSON from structured output
+      final decoded = jsonDecode(response) as Map<String, dynamic>;
 
       // Parse characters
       final characters = <CharacterDescription>[];
@@ -500,22 +477,15 @@ RESPONSE FORMAT (MUST be valid JSON):
     }
   }
 
-  /// Parse narrative response from Gemini
+  /// Parse narrative response from Gemini (structured output)
   StoryModel? _parseNarrativeResponse(
     String response,
     StoryOutline outline,
     GamePreferences preferences,
   ) {
     try {
-      // Extract JSON from response
-      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(response);
-      if (jsonMatch == null) {
-        Logger.warning('No JSON found in narrative response');
-        return null;
-      }
-
-      final jsonStr = jsonMatch.group(0)!;
-      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+      // Response is already valid JSON from structured output
+      final decoded = jsonDecode(response) as Map<String, dynamic>;
 
       final pages = <StoryPage>[];
       final pagesData = decoded['pages'] as List? ?? [];
@@ -920,5 +890,131 @@ Generate the story now:
       Logger.error('Failed to parse story response: $e');
       return null;
     }
+  }
+
+  /// Get JSON schema for story outline structured output
+  Map<String, dynamic> _getOutlineJsonSchema() {
+    return {
+      'type': 'object',
+      'properties': {
+        'title': {'type': 'string', 'description': 'The story title'},
+        'description': {
+          'type': 'string',
+          'description': 'One-sentence story summary',
+        },
+        'art_style_instruction': {
+          'type': 'string',
+          'description': 'Art style for all images (e.g., watercolor, cartoon)',
+        },
+        'color_palette': {
+          'type': 'string',
+          'description': 'Color scheme for consistency',
+        },
+        'characters': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'name': {'type': 'string', 'description': 'Character name'},
+              'appearance': {
+                'type': 'string',
+                'description': 'Detailed physical description',
+              },
+              'personality': {
+                'type': 'string',
+                'description': 'Key personality traits',
+              },
+              'role': {
+                'type': 'string',
+                'description': 'Character role in story',
+                'enum': [
+                  'protagonist',
+                  'mentor',
+                  'sidekick',
+                  'antagonist',
+                  'character',
+                ],
+              },
+              'visual_reference': {
+                'type': 'string',
+                'description': 'Art style notes for image generation',
+              },
+            },
+            'required': [
+              'name',
+              'appearance',
+              'personality',
+              'role',
+              'visual_reference',
+            ],
+          },
+        },
+        'pages': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'page_number': {
+                'type': 'integer',
+                'description': 'Page number (1-indexed)',
+              },
+              'summary': {
+                'type': 'string',
+                'description': 'Brief plot summary (15-30 words)',
+              },
+              'image_description': {
+                'type': 'string',
+                'description': 'Detailed scene description for image',
+              },
+              'scene_context': {
+                'type': 'string',
+                'description': 'Location, time, mood',
+              },
+            },
+            'required': [
+              'page_number',
+              'summary',
+              'image_description',
+              'scene_context',
+            ],
+          },
+        },
+      },
+      'required': [
+        'title',
+        'description',
+        'art_style_instruction',
+        'color_palette',
+        'characters',
+        'pages',
+      ],
+    };
+  }
+
+  /// Get JSON schema for story narrative structured output
+  Map<String, dynamic> _getNarrativeJsonSchema() {
+    return {
+      'type': 'object',
+      'properties': {
+        'pages': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'page_number': {
+                'type': 'integer',
+                'description': 'Page number (1-indexed)',
+              },
+              'text': {
+                'type': 'string',
+                'description': 'Full narrative text (50-100 words)',
+              },
+            },
+            'required': ['page_number', 'text'],
+          },
+        },
+      },
+      'required': ['pages'],
+    };
   }
 }

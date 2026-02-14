@@ -144,6 +144,15 @@ class StoryViewModel extends ChangeNotifier {
         Logger.warning('Story generation failed, using fallback');
         _setProgressMessage('Loading backup story...');
         story = FallbackStoryRepository.createFallbackStory(preferences);
+
+        // Cache the fallback story so it can be retrieved later
+        try {
+          await _repository.cacheStory(parentUid, childId, story);
+          Logger.info('Fallback story cached: ${story.id}');
+        } catch (cacheError) {
+          Logger.error('Failed to cache fallback story: $cacheError');
+          // Continue anyway - the story is still in memory
+        }
       } else {
         // Phase 3: Finalizing (happens in repository)
         _setProgressMessage('Finalizing your story...');
@@ -164,6 +173,16 @@ class StoryViewModel extends ChangeNotifier {
       // Use emergency fallback
       _currentStory = FallbackStoryRepository.createEmergencyStory(preferences);
       _currentPageIndex = 0;
+
+      // Cache the emergency story so it can be retrieved later
+      try {
+        await _repository.cacheStory(parentUid, childId, _currentStory!);
+        Logger.info('Emergency story cached: ${_currentStory!.id}');
+      } catch (cacheError) {
+        Logger.error('Failed to cache emergency story: $cacheError');
+        // Continue anyway - the story is still in memory
+      }
+
       _clearProgressMessage();
     } finally {
       _setLoading(false);

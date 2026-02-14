@@ -28,7 +28,8 @@ class StoryPage {
     'text': text,
     if (imageUrl != null) 'image_url': imageUrl,
     if (audioUrl != null) 'audio_url': audioUrl,
-    if (createdAt != null) 'created_at': Timestamp.fromDate(createdAt!),
+    // Note: createdAt excluded from toMap() to avoid Firestore nested entity
+    // errors. Firestore does not allow Timestamp/FieldValue inside arrays.
   };
 
   static DateTime? _parseDateField(dynamic raw) {
