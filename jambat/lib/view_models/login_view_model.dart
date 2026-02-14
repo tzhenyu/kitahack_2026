@@ -96,9 +96,8 @@ class LoginViewModel extends ChangeNotifier {
       return '/onboarding';
     }
 
-    final route = (cfg.lastMode == 'child') ? '/select_child' : '/parent';
-    Logger.info('Route: -> $route');
-    return route;
+    Logger.info('Route: -> /parent');
+    return '/parent';
   }
 
   Future<void> signOut() async {
