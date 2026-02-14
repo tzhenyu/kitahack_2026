@@ -69,9 +69,7 @@ class FirestoreStoryRepository implements StoryRepository {
       Logger.info('Phase 1: Creating story structure...');
       final startTime = DateTime.now();
 
-      final outline = await _genaiService.generateStoryOutline(
-        preferences,
-      );
+      final outline = await _genaiService.generateStoryOutline(preferences);
 
       if (outline == null) {
         Logger.warning('Outline generation returned null');

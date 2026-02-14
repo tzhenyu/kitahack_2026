@@ -270,7 +270,10 @@ void main() {
         final phase2ComplexMax = (phase2BaseMax * narrativeExpansion).ceil();
         const maxExpectedPhase2 = 63; // Allow slight overhead
 
-        expect(phase2ComplexMax, lessThanOrEqualTo(maxExpectedPhase2)); // Still within reasonable range
+        expect(
+          phase2ComplexMax,
+          lessThanOrEqualTo(maxExpectedPhase2),
+        ); // Still within reasonable range
       });
     });
 

@@ -1,48 +1,64 @@
 {
+  "firestore": {
+    "database": "jambatan",
+    "location": "asia-southeast1",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "emulators": {
+    "auth": {
+      "port": 9099,
+      "host": "0.0.0.0"
+    },
     "firestore": {
-        "rules": "firestore.rules",
-        "indexes": "firestore.indexes.json"
+      "port": 8080,
+      "host": "0.0.0.0"
     },
-    "emulators": {
-        "auth": {
-            "port": 9099,
-            "host": "0.0.0.0"
-        },
-        "firestore": {
-            "port": 8080,
-            "host": "0.0.0.0"
-        },
-        "storage": {
-            "port": 9199,
-            "host": "0.0.0.0"
-        },
-        "ui": {
-            "enabled": true,
-            "host": "0.0.0.0"
-        },
-        "singleProjectMode": true
+    "storage": {
+      "port": 9199,
+      "host": "0.0.0.0"
     },
-    "flutter": {
-        "platforms": {
-            "android": {
-                "default": {
-                    "projectId": "kitahack2026-f585e",
-                    "appId": "1:930694808301:android:b51087053072f67f4582e4",
-                    "fileOutput": "android/app/google-services.json"
-                }
-            },
-            "dart": {
-                "lib/firebase_options.dart": {
-                    "projectId": "kitahack2026-f585e",
-                    "configurations": {
-                        "android": "1:930694808301:android:b51087053072f67f4582e4",
-                        "ios": "1:930694808301:ios:f692fb68406a8c6b4582e4",
-                        "macos": "1:930694808301:ios:f692fb68406a8c6b4582e4",
-                        "web": "1:930694808301:web:a593bfe9ff2a5db34582e4",
-                        "windows": "1:930694808301:web:e318a01c854abe724582e4"
-                    }
-                }
-            }
+    "ui": {
+      "enabled": true,
+      "host": "0.0.0.0"
+    },
+    "singleProjectMode": true
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "kitahack2026-f585e",
+          "appId": "1:930694808301:android:b51087053072f67f4582e4",
+          "fileOutput": "android/app/google-services.json"
         }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "kitahack2026-f585e",
+          "configurations": {
+            "android": "1:930694808301:android:b51087053072f67f4582e4",
+            "ios": "1:930694808301:ios:f692fb68406a8c6b4582e4",
+            "macos": "1:930694808301:ios:f692fb68406a8c6b4582e4",
+            "web": "1:930694808301:web:a593bfe9ff2a5db34582e4",
+            "windows": "1:930694808301:web:e318a01c854abe724582e4"
+          }
+        }
+      }
     }
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "remoteconfig": {
+    "template": "remoteconfig.template.json"
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Jambat",
+        "supportEmail": "zenos315@gmail.com"
+      }
+    }
+  }
 }

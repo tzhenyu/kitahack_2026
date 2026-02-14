@@ -304,7 +304,7 @@ void main() {
         final midpoint = (pages.length / 2).ceil();
         final batch1Pages = pages.sublist(0, midpoint);
         final batch2Pages = pages.sublist(midpoint);
-        
+
         // Verify outline structure
         expect(storyOutline.pages.length, 8);
 
