@@ -445,3 +445,277 @@ It also makes it straightforward and low risk to add new logic and new UI.
 Fakes aren't concerned with the inner workings of any given method as much
 as they're concerned with inputs and outputs. If you have this in mind while writing application code,
 you're forced to write modular, lightweight functions and classes with well defined inputs and outputs.
+
+---
+
+## Jambat Project Guidelines
+
+This section contains project-specific conventions for the Jambat EduTech app.
+
+### Architecture Overview
+
+Jambat uses **MVVM + Repository Pattern** with clear layer separation:
+
+```
+lib/
+├── models/          # Immutable data classes with fromMap/toMap
+├── repositories/    # Abstract interfaces + Firestore implementations
+├── services/        # External API wrappers (Firebase, Gemini AI)
+├── view_models/     # ChangeNotifier state management
+├── screens/         # StatelessWidget pages using Consumer<T>
+└── widgets/         # Reusable UI components
+```
+
+### Layer Conventions
+
+#### Models (`lib/models/`)
+- File: `snake_case.dart` → Class: `UpperCamelCase`
+- All fields `final` (immutable)
+- Factory: `fromMap(Map<String, dynamic> map, String id)` for Firestore deserialization
+- Method: `toMap()` for serialization
+- See [story_model.dart](../jambat/lib/models/story_model.dart), [preferences.dart](../jambat/lib/models/preferences.dart)
+
+```dart
+class ModelName {
+  final String id;
+  final String field;
+  
+  ModelName({required this.id, required this.field});
+  
+  factory ModelName.fromMap(Map<String, dynamic> map, String id) => ModelName(
+    id: id,
+    field: map['field'] as String? ?? '',
+  );
+  
+  Map<String, dynamic> toMap() => {'field': field};
+}
+```
+
+#### Repositories (`lib/repositories/`)
+- **Abstract interface**: `*_repository.dart` (e.g., `auth_repository.dart`)
+- **Implementation**: `firestore_*_repository.dart` or `firebase_*_repository.dart`
+- Dependencies injected via constructor
+- Methods return `Future<T?>` for error handling
+- See [story_repository.dart](../jambat/lib/repositories/story_repository.dart), [firestore_story_repository.dart](../jambat/lib/repositories/firestore_story_repository.dart)
+
+```dart
+// Abstract interface
+abstract class ExampleRepository {
+  Future<Model?> fetch(String id);
+  Future<void> save(Model model);
+}
+
+// Implementation
+class FirestoreExampleRepository implements ExampleRepository {
+  final FirestoreService _firestoreService;
+  FirestoreExampleRepository({required FirestoreService firestoreService})
+      : _firestoreService = firestoreService;
+  
+  @override
+  Future<Model?> fetch(String id) async { ... }
+}
+```
+
+#### Services (`lib/services/`)
+- Thin wrappers around external SDKs (Firebase Auth, Gemini, Storage)
+- Private SDK instances: `final FirebaseAuth _auth = FirebaseAuth.instance;`
+- Use `Logger.info()` / `Logger.error()` for debugging
+- See [gemini_service.dart](../jambat/lib/services/gemini_service.dart), [auth_service.dart](../jambat/lib/services/auth_service.dart)
+
+#### ViewModels (`lib/view_models/`)
+- Extend `ChangeNotifier`
+- Private state with public getters: `bool _isLoading; bool get isLoading => _isLoading;`
+- Pattern: `_setLoading(bool)` + `notifyListeners()`
+- Repositories injected via constructor
+- Methods return `Future<bool>` for success/failure
+- See [login_view_model.dart](../jambat/lib/view_models/login_view_model.dart), [storybook_view_model.dart](../jambat/lib/view_models/storybook_view_model.dart)
+
+```dart
+class ExampleViewModel extends ChangeNotifier {
+  final ExampleRepository _repository;
+  bool _isLoading = false;
+  bool get isLoading => _isLoading;
+  String? _errorMessage;
+  String? get errorMessage => _errorMessage;
+  
+  ExampleViewModel({required ExampleRepository repository}) : _repository = repository;
+  
+  void _setLoading(bool value) {
+    _isLoading = value;
+    notifyListeners();
+  }
+  
+  Future<bool> doSomething() async {
+    _setLoading(true);
+    try {
+      await _repository.fetch('id');
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+}
+```
+
+#### Screens (`lib/screens/`)
+- File: `*_screen.dart`, Class: `*Screen`
+- Use `Consumer<ViewModel>` for reactive UI updates
+- Use `context.read<ViewModel>()` for one-off actions
+- Minimal logic—delegate to ViewModel
+- See [login_screen.dart](../jambat/lib/screens/login_screen.dart), [storybook_screen.dart](../jambat/lib/screens/storybook_screen.dart)
+
+### Dependency Injection (`main.dart`)
+
+Uses `provider` package with `MultiProvider`:
+
+```dart
+MultiProvider(
+  providers: [
+    // 1. Services (stateless)
+    Provider<GenerativeAIService>(create: (_) => GenerativeAIService(apiKey: key)),
+    
+    // 2. Repositories (register as abstract type)
+    Provider<StoryRepository>(
+      create: (ctx) => FirestoreStoryRepository(
+        genaiService: ctx.read<GenerativeAIService>(),
+      ),
+    ),
+    
+    // 3. ViewModels (ChangeNotifierProvider)
+    ChangeNotifierProvider<StorybookViewModel>(
+      create: (ctx) => StorybookViewModel(repository: ctx.read<StoryRepository>()),
+    ),
+  ],
+)
+```
+
+### File Reference by Layer
+
+See [references/task.md](../references/task.md) for module specifications.
+
+#### Models (`lib/models/`)
+
+| File | Purpose |
+|------|---------|
+| `app_config.dart` | User settings: `lastMode` (parent/child), `isNewUser`, `parentPin` hash, `accountCreatedAt`. Stored at `users/{uid}/settings/app_config`. |
+| `child_profile.dart` | Child data: `name`, `dob`, `motherTongue`, `values[]`, `tripContext{}`. Base class extended by `GamePreferences`. |
+| `preferences.dart` | `GamePreferences` extends `ChildProfile` with gaming-specific fields: `difficulty`, `themes[]`, `contentType`, `favoritedTopics[]`. Used for AI story generation. |
+| `story_model.dart` | Complete story: `title`, `description`, `pages[]`, `sessionType`, `ready`, `priority`. Contains `StoryOutline?` for regeneration. |
+| `story_outline.dart` | AI generation template: `characters[]`, `pages[]` (OutlinePage), `artStyleInstruction`, `colorPalette`, `visualSeed`. Ensures character/style consistency. |
+| `outline_page.dart` | Single page structure: `summary`, `imageDescription`, `sceneContext`. Used to generate narrative text and images. |
+| `character_description.dart` | Character details for visual consistency: `name`, `appearance`, `personality`, `role`, `visualReference`. Used in image prompts. |
+| `story_page.dart` | Final rendered page: `pageNumber`, `text`, `imageUrl`, `audioUrl`. Part of `StoryModel.pages`. |
+
+#### Repositories (`lib/repositories/`)
+
+| File | Purpose |
+|------|---------|
+| `auth_repository.dart` | Abstract: `signInWithGoogle()`, `signOut()`, `currentUser` getter. |
+| `firebase_auth_repository.dart` | Implementation using `AuthService`. Delegates to Firebase Auth. |
+| `config_repository.dart` | Abstract: `getAppConfig(uid)`, `setAppConfig(uid, config)`. |
+| `firestore_config_repository.dart` | Implementation reading/writing `users/{uid}/settings/app_config`. |
+| `story_repository.dart` | **Content Manager interface**: `generateNewStory()`, `fetchStoryFromBuffer()`, `cacheStory()`, `saveSessionLog()`, `listBufferStories()`. This IS the Content Manager module—buffer queue, context injection, and generation all go here. |
+| `firestore_story_repository.dart` | **Core content pipeline**: 3-phase story generation (outline → parallel narrative/images → audio), Firestore caching, image upload to Storage. ~650 lines. |
+| `fallback_story_repository.dart` | Static fallback when AI fails. Creates hardcoded 7-page story with placeholder images. |
+
+#### Services (`lib/services/`)
+
+| File | Purpose |
+|------|---------|
+| `auth_service.dart` | Wraps `FirebaseAuth` + `GoogleSignIn`. Handles OAuth credential flow. |
+| `firestore_service.dart` | Generic Firestore operations: `getAppConfig()`, `setAppConfig()`, `createChildProfile()`, `generateInitialBuffer()` (placeholder sessions), `saveSessionLog()`. |
+| `gemini_service.dart` | **AI orchestration** (~1100 lines): `generateStoryOutline()`, `generateStoryNarrative()`, `generateStoryImagesParallel()`, `generateAudio()`. Uses Gemini 2.5 Flash Lite + Imagen 3. Manages multiple API keys for parallel image generation. |
+| `storage_service.dart` | Firebase Storage wrapper: `uploadImage()` (base64 → Storage URL), `extractBase64FromDataUrl()`. |
+| `pin_service.dart` | Secure PIN storage using `flutter_secure_storage`. SHA-256 hashing: `setPin()`, `validatePin()`, `hasPin()`. |
+| `preference_service.dart` | Utility to load `assets/preferences.json` for **testing/dev** (mock preferences). `createDefaultPreferences()` for fallbacks. Will be replaced by Firestore reads when Chatbot Module is complete. |
+| `logger_service.dart` | Colored console logging with ANSI codes. `Logger.info()`, `.success()`, `.warning()`, `.error()`. Only prints in `kDebugMode`. |
+
+#### ViewModels (`lib/view_models/`)
+
+| File | Purpose |
+|------|---------|
+| `login_view_model.dart` | Auth state: `signInWithGoogle()`, `signOut()`, `getNextRoute()` (determines /onboarding vs /parent). Seeds default `AppConfig` for new users. |
+| `settings_view_model.dart` | Mode switching: `validatePin()` (checks local + Firestore), `setupPin()`, `switchToChildMode()`. Syncs PIN across devices. |
+| `storybook_view_model.dart` | **Gaming state** (~350 lines): `loadStory()`, `generateNewStory()`, audio playback via `just_audio`, page navigation, progress tracking, session metrics. |
+
+#### Screens (`lib/screens/`)
+
+| File | Purpose |
+|------|---------|
+| `login_screen.dart` | Google Sign-In button. Uses `Consumer<LoginViewModel>`. Routes to `/onboarding` or `/parent` on success. |
+| `onboarding_screen.dart` | **Chatbot Module placeholder**: Collects child profile (name, DOB, motherTongue, values). Creates child in Firestore with initial buffer. |
+| `parent_home.dart` | Parent dashboard placeholder: Chatbot button, PIN setup, Add Child, Switch to Child Mode. |
+| `child_home.dart` | **Child landing**: Lists buffer sessions, "Generate Story" button. Currently uses mock preferences via `PreferenceService`; will read from Firestore when Chatbot module is complete. Routes to `/storybook`. |
+| `child_select.dart` | Child picker for multi-child families. Lists children from `users/{uid}/children`. |
+| `pin_screen.dart` | PIN entry for Child→Parent mode switch. Validates via `SettingsViewModel.validatePin()`. |
+| `pin_setup_screen.dart` | PIN creation: 4-digit input, confirmation, stores via `SettingsViewModel.setupPin()`. |
+| `storybook_screen.dart` | **Gaming Module UI** (~400 lines): Page-swipe reader with `PageView`, progress indicator, audio controls. Shows loading/error/empty states. |
+| `detach_screen.dart` | Auth failure recovery screen. |
+
+#### Widgets (`lib/widgets/`)
+
+| File | Purpose |
+|------|---------|
+| `story_page_widget.dart` | Single page renderer: image with fade animation, text overlay, `PageIndicator`, `ReadingProgress` bar. |
+| `audio_player_widget.dart` | Audio controls: play/pause, progress slider, `InlineAudioPlayer` variant. Uses `just_audio`. |
+
+### Module Status
+
+| Module | Status | Notes |
+|--------|--------|-------|
+| **Login** | ✅ Complete | Google Auth + PIN mode switching |
+| **Chatbot** | 🚧 Placeholder | `OnboardingScreen` collects basic profile; needs conversational UI + Firestore preferences |
+| **Location** | ❌ Not started | Needs `LocationService` + Google Places integration |
+| **Content Manager** | 🚧 Partial | All logic belongs in `StoryRepository`. Buffer refill daemon TBD. |
+| **Gaming** | ✅ Complete | Storybook reader working; Puzzle/Draw TBD |
+| **Summary** | ❌ Not started | Needs `SummaryViewModel` + dashboard UI |
+| **Interaction** | ❌ Not started | Needs conversation prompts + DND timer |
+
+### Data Flow
+
+```
+Parent Preferences → Content Generation → Firestore Buffer
+                                              ↓
+Child Session ← Gaming Module ← Content Manager reads buffer
+      ↓
+  Game Logs → Summary Module → Parent Dashboard
+```
+
+### Build & Test Commands
+
+```bash
+cd jambat/
+
+# Install dependencies
+flutter pub get
+
+# Run with Gemini API key
+flutter run --dart-define=GEMINI_API_KEY=your_key
+
+# Run tests
+flutter test
+
+# Run specific test
+flutter test test/models/story_outline_test.dart
+
+# Start Firebase emulators (for local dev)
+firebase emulators:start --import=emulator_data
+
+# Format code
+dart format lib/ test/
+
+# Analyze code
+flutter analyze
+```
+
+### Adding New Features
+
+1. **Model**: Create `lib/models/feature.dart` with `fromMap`/`toMap`
+2. **Repository Interface**: Create `lib/repositories/feature_repository.dart`
+3. **Repository Impl**: Create `lib/repositories/firestore_feature_repository.dart`
+4. **ViewModel**: Create `lib/view_models/feature_view_model.dart` extending `ChangeNotifier`
+5. **Screen**: Create `lib/screens/feature_screen.dart` using `Consumer<FeatureViewModel>`
+6. **Register**: Add providers in `main.dart` in order: Service → Repository → ViewModel

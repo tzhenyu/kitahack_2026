@@ -14,7 +14,6 @@ import 'repositories/firebase_auth_repository.dart';
 import 'repositories/config_repository.dart';
 import 'repositories/firestore_config_repository.dart';
 import 'repositories/story_repository.dart';
-import 'repositories/firestore_story_repository.dart';
 import 'view_models/login_view_model.dart';
 import 'view_models/settings_view_model.dart';
 import 'view_models/storybook_view_model.dart';
@@ -130,7 +129,7 @@ Future<void> main() async {
         Provider<AuthRepository>(create: (_) => FirebaseAuthRepository()),
         Provider<ConfigRepository>(create: (_) => FirestoreConfigRepository()),
         Provider<StoryRepository>(
-          create: (context) => FirestoreStoryRepository(
+          create: (context) => StoryRepository(
             genaiService: context.read<GenerativeAIService>(),
             firestoreService: context.read<FirestoreService>(),
             storageService: context.read<StorageService>(),

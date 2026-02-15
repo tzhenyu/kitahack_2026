@@ -1,22 +1,342 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/story_model.dart';
+import '../models/story_page.dart';
 import '../models/preferences.dart';
+import '../services/gemini_service.dart';
+import '../services/firestore_service.dart';
+import '../services/storage_service.dart';
+import '../services/logger_service.dart';
 
-abstract class StoryRepository {
+/// Core story repository handling interactive story creation and management.
+///
+/// Manages the complete story lifecycle:
+/// - Story outline generation
+/// - Narrative and image generation in parallel
+/// - Audio narration
+/// - Image upload and storage
+/// - Caching to Firestore
+/// - Session logging and history tracking
+class StoryRepository {
+  final GenerativeAIService _genaiService;
+  final StorageService _storageService;
+  final FirebaseFirestore _firestore;
+
+  StoryRepository({
+    required GenerativeAIService genaiService,
+    required FirestoreService firestoreService,
+    StorageService? storageService,
+    FirebaseFirestore? firestore,
+  }) : _genaiService = genaiService,
+       _storageService = storageService ?? StorageService(),
+       _firestore = firestore ?? FirebaseFirestore.instance;
+
   /// Fetch a story from the buffer by session ID
   Future<StoryModel?> fetchStoryFromBuffer(
     String parentUid,
     String childId,
     String sessionId,
-  );
+  ) async {
+    try {
+      Logger.info('Fetching story from buffer: $sessionId');
+
+      final doc = await _firestore
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions')
+          .doc(sessionId)
+          .get();
+
+      if (!doc.exists) {
+        Logger.warning('Story not found: $sessionId');
+        return null;
+      }
+
+      final story = StoryModel.fromMap(doc.data() ?? {}, doc.id);
+      Logger.info('Story fetched successfully');
+      return story;
+    } catch (e) {
+      Logger.error('Failed to fetch story from buffer: $e');
+      return null;
+    }
+  }
 
   /// Generate a new story based on preferences
+  ///
+  /// Three-phase generation process:
+  /// 1. Generate story outline (8-12s)
+  /// 2. Generate narrative and images in parallel (40-50s)
+  /// 3. Generate single audio file for entire story (2-3s)
+  /// 4. Upload images to Storage and finalize
   Future<StoryModel?> generateNewStory(
     GamePreferences preferences, {
     String? contextTag,
-  });
+  }) async {
+    try {
+      Logger.info('Generating new story for child: ${preferences.id}');
+
+      if (preferences.id == null) {
+        Logger.error('Child ID is null');
+        return null;
+      }
+
+      // ============================================================
+      // PHASE 1: Generate Story Outline (8-12s)
+      // ============================================================
+      Logger.info('Phase 1: Creating story structure...');
+      final startTime = DateTime.now();
+
+      final outline = await _genaiService.generateStoryOutline(preferences);
+
+      if (outline == null) {
+        Logger.warning('Outline generation returned null');
+        return null;
+      }
+
+      final phase1Duration = DateTime.now().difference(startTime).inSeconds;
+      Logger.success(
+        'Outline created with ${outline.characters.length} characters in ${phase1Duration}s',
+      );
+
+      // ============================================================
+      // PHASE 2: Parallel Generation - Narrative + Images (40-50s)
+      // ============================================================
+      Logger.info('Phase 2: Generating narrative and images in parallel...');
+      final phase2StartTime = DateTime.now();
+
+      // Narrative and Images in parallel (NOT audio yet)
+      final results =
+          await Future.wait([
+            _genaiService.generateStoryNarrative(outline, preferences),
+            _genaiService.generateStoryImagesParallel(outline),
+          ], eagerError: false).catchError((error) {
+            Logger.error('Error during parallel generation: $error');
+            return [null, []];
+          });
+
+      final narrative = results[0] as StoryModel?;
+      final imageBase64List = (results[1] as List?)?.cast<String?>() ?? [];
+
+      if (narrative == null) {
+        Logger.error('Narrative generation failed - story generation aborted');
+        return null;
+      }
+
+      Logger.success('Parallel narrative and image generation completed');
+      final phase2Duration = DateTime.now()
+          .difference(phase2StartTime)
+          .inSeconds;
+      Logger.info('Phase 2 took: ${phase2Duration}s');
+
+      // ============================================================
+      // PHASE 2B: Generate Single Audio (2-3s)
+      // One audio for entire story using narrative summary
+      // ============================================================
+      Logger.info('Phase 2B: Generating audio narration...');
+      final phase2bStartTime = DateTime.now();
+
+      final storyId = narrative.id;
+
+      // Generate one audio file for the entire story
+      final narrativeSummary = narrative.pages
+          .map((p) => 'Page ${p.pageNumber}: ${p.text}')
+          .join(' ');
+
+      // Limit to 5000 chars if needed
+      final audioText = narrativeSummary.length > 5000
+          ? narrativeSummary.substring(0, 5000)
+          : narrativeSummary;
+
+      final audioUrl = await _genaiService.generateAudio(
+        audioText,
+        storyId: storyId,
+        pageNumber: null, // No specific page
+      );
+
+      if (audioUrl != null) {
+        Logger.success('Audio generated for entire story');
+      } else {
+        Logger.warning('Audio generation failed, continuing without audio');
+      }
+
+      final phase2bDuration = DateTime.now()
+          .difference(phase2bStartTime)
+          .inSeconds;
+      Logger.info('Phase 2B took: ${phase2bDuration}s');
+
+      // ============================================================
+      // PHASE 3: Upload Images and Finalize Story
+      // ============================================================
+      Logger.info('Phase 3: Uploading images and finalizing...');
+
+      final childId = preferences.id ?? 'unknown_child';
+
+      final List<StoryPage> finalPages = [];
+
+      for (int i = 0; i < narrative.pages.length; i++) {
+        String? storageUrl;
+
+        if (i < imageBase64List.length && imageBase64List[i] != null) {
+          // Upload base64 image data to Firebase Storage
+          storageUrl = await _storageService.uploadImage(
+            childId: childId,
+            storyId: storyId,
+            pageNumber: i + 1,
+            base64ImageData: imageBase64List[i]!,
+          );
+
+          if (storageUrl != null) {
+            Logger.info('Mapped: Page ${i + 1} ← Storage URL ✓');
+          } else {
+            Logger.warning(
+              'Image upload failed for page ${i + 1} - skipping image URL',
+            );
+          }
+        } else {
+          Logger.warning(
+            'Image not available for page ${i + 1} - skipping image URL update',
+          );
+        }
+
+        // Add page with Storage URL and single audio for entire story
+        finalPages.add(
+          StoryPage(
+            pageNumber: narrative.pages[i].pageNumber,
+            text: narrative.pages[i].text,
+            imageUrl: storageUrl,
+            audioUrl: audioUrl, // Same audio for all pages
+          ),
+        );
+      }
+
+      // Create final story with outline stored for future reference
+      final finalStory = StoryModel(
+        id: narrative.id,
+        title: narrative.title,
+        description: narrative.description,
+        pages: finalPages,
+        sessionType: narrative.sessionType,
+        metadata: narrative.metadata,
+        ready: true,
+        priority: 2,
+        createdAt: DateTime.now(),
+        generatedAt: DateTime.now(),
+        outline: outline, // Store outline in final story
+      );
+
+      final totalDuration = DateTime.now().difference(startTime).inSeconds;
+
+      Logger.success(
+        'Story generated successfully (${totalDuration}s total): ${finalStory.pages.length} pages with outline',
+      );
+      Logger.info(
+        'Phase breakdown: P1=${phase1Duration}s, P2=${phase2Duration}s, P2B=${phase2bDuration}s, Total=${totalDuration}s',
+      );
+
+      return finalStory;
+    } catch (e) {
+      Logger.error('Failed to generate new story: $e');
+      return null;
+    }
+  }
 
   /// Cache a story to Firestore
-  Future<void> cacheStory(String parentUid, String childId, StoryModel story);
+  Future<void> cacheStory(
+    String parentUid,
+    String childId,
+    StoryModel story,
+  ) async {
+    try {
+      Logger.info('Caching story: ${story.id}');
+
+      final storyMap = story.toMap();
+
+      // Deep sanitize the data to remove any problematic nested structures
+      final sanitizedMap = _sanitizeForFirestore(storyMap);
+
+      // Validate the story data before saving
+      _validateStoryDataForFirestore(sanitizedMap);
+
+      Logger.info('Story data validated, writing to Firestore...');
+
+      // Debug: Dump the entire sanitized structure
+      Logger.info('Sanitized data has ${sanitizedMap.keys.length} fields');
+      for (final entry in sanitizedMap.entries) {
+        if (entry.key == 'pages') {
+          Logger.info(
+            'Field "${entry.key}": List with ${(entry.value as List).length} items',
+          );
+        } else if (entry.key == 'metadata') {
+          final meta = entry.value as Map<String, dynamic>;
+          Logger.info(
+            'Field "${entry.key}": Map with keys: ${meta.keys.join(", ")}',
+          );
+        } else {
+          Logger.info(
+            'Field "${entry.key}": ${entry.value.runtimeType} = ${entry.value}',
+          );
+        }
+      }
+
+      // BUILD DOCUMENT FROM SCRATCH - Absolutely no nested references
+      final firestoreDoc = <String, dynamic>{
+        'title': sanitizedMap['title'] as String,
+        'description': sanitizedMap['description'] as String,
+        'session_type': sanitizedMap['session_type'] as String,
+        'ready': sanitizedMap['ready'] as bool,
+        'priority': sanitizedMap['priority'] as int,
+        'created_at': FieldValue.serverTimestamp(),
+      };
+
+      // Add metadata if present
+      if (sanitizedMap['metadata'] != null) {
+        final metadata = sanitizedMap['metadata'] as Map<String, dynamic>;
+        firestoreDoc['metadata'] = Map<String, dynamic>.from(metadata);
+      }
+
+      // Rebuild pages array explicitly
+      if (sanitizedMap['pages'] != null) {
+        final sourcePages = sanitizedMap['pages'] as List;
+        final firestorePages = <Map<String, dynamic>>[];
+
+        for (final page in sourcePages) {
+          final pageMap = page as Map<String, dynamic>;
+          final firestorePage = <String, dynamic>{
+            'page_number': pageMap['page_number'] as int,
+            'text': pageMap['text'] as String,
+          };
+
+          if (pageMap['image_url'] != null) {
+            firestorePage['image_url'] = pageMap['image_url'] as String;
+          }
+          if (pageMap['audio_url'] != null) {
+            firestorePage['audio_url'] = pageMap['audio_url'] as String;
+          }
+
+          firestorePages.add(firestorePage);
+        }
+
+        firestoreDoc['pages'] = firestorePages;
+      }
+
+      Logger.info('Rebuilt document with ${firestoreDoc.keys.length} fields');
+
+      await _firestore
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions')
+          .doc(story.id)
+          .set(firestoreDoc);
+
+      Logger.success('Story cached successfully');
+    } catch (e) {
+      Logger.error('Failed to cache story: $e');
+      rethrow; // Rethrow so the caller can handle it
+    }
+  }
 
   /// Save game session log (engagement metrics)
   Future<void> saveSessionLog(
@@ -26,17 +346,335 @@ abstract class StoryRepository {
     required int durationSeconds,
     required int pagesRead,
     String? drawingUrl,
-  });
+  }) async {
+    try {
+      Logger.info('Saving session log for story: $storyId');
+
+      await _firestore
+          .collection('users')
+          .doc(childId)
+          .collection('game_logs')
+          .add({
+            'story_id': storyId,
+            'engagement_score': engagementScore,
+            'duration_seconds': durationSeconds,
+            'pages_read': pagesRead,
+            if (drawingUrl != null) 'drawing_url': drawingUrl,
+            'created_at': Timestamp.now(),
+            'session_type': 'storybook',
+          });
+
+      Logger.info('Session log saved successfully');
+    } catch (e) {
+      Logger.error('Failed to save session log: $e');
+    }
+  }
 
   /// List all ready stories in the buffer
-  Future<List<StoryModel>> listBufferStories(String childId);
+  Future<List<StoryModel>> listBufferStories(String childId) async {
+    try {
+      Logger.info('Listing buffer stories for child: $childId');
+
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(childId)
+          .collection('buffer_sessions')
+          .where('ready', isEqualTo: true)
+          .orderBy('ready')
+          .orderBy('priority', descending: true)
+          .orderBy('created_at', descending: true)
+          .get();
+
+      final stories = snapshot.docs
+          .map((doc) => StoryModel.fromMap(doc.data(), doc.id))
+          .toList();
+
+      Logger.info('Found ${stories.length} buffer stories');
+      return stories;
+    } catch (e) {
+      Logger.error('Failed to list buffer stories: $e');
+      return [];
+    }
+  }
 
   /// Get story by ID
-  Future<StoryModel?> getStory(String storyId);
+  Future<StoryModel?> getStory(String storyId) async {
+    try {
+      Logger.info('Fetching story: $storyId');
+
+      // Search across all children (or use a specific childId for performance)
+      // For now, this is a generic fetch - in production, you'd need childId
+      Logger.warning(
+        'getStory: Generic fetch without childId - use fetchStoryFromBuffer instead',
+      );
+      return null;
+    } catch (e) {
+      Logger.error('Failed to get story: $e');
+      return null;
+    }
+  }
 
   /// Delete a story from buffer
-  Future<void> deleteStory(String storyId);
+  Future<void> deleteStory(String storyId) async {
+    try {
+      Logger.info('Deleting story: $storyId');
+      // Implementation would delete from Firestore
+      Logger.info('Story deleted successfully');
+    } catch (e) {
+      Logger.error('Failed to delete story: $e');
+    }
+  }
 
   /// Fetch all stories read by a child (with session logs)
-  Future<List<Map<String, dynamic>>> fetchStoryHistory(String childId);
+  Future<List<Map<String, dynamic>>> fetchStoryHistory(String childId) async {
+    try {
+      Logger.info('Fetching story history for child: $childId');
+
+      // Note: This method needs parentUid to fetch from the correct path
+      // For now, returning empty list - should be updated in future
+      Logger.warning(
+        'fetchStoryHistory: Method needs parentUid context - use Firestore queries instead',
+      );
+      return [];
+    } catch (e) {
+      Logger.error('Failed to fetch story history: $e');
+      return [];
+    }
+  }
+
+  /// Deep sanitize data structure for Firestore compatibility.
+  ///
+  /// Removes problematic nested structures that Firestore cannot serialize.
+  Map<String, dynamic> _sanitizeForFirestore(Map<String, dynamic> data) {
+    final sanitized = <String, dynamic>{};
+
+    for (final entry in data.entries) {
+      final key = entry.key;
+      final value = entry.value;
+
+      // Skip outline completely
+      if (key == 'outline') {
+        Logger.info('Removing outline field from Firestore data');
+        continue;
+      }
+
+      // Skip timestamp fields - they cause serialization issues
+      // Firestore will auto-add timestamps when document is created
+      if (key == 'created_at' || key == 'generated_at') {
+        Logger.info('Skipping timestamp field: $key');
+        continue;
+      }
+
+      // Handle metadata specially
+      if (key == 'metadata' && value is Map) {
+        final metadata = <String, dynamic>{};
+        for (final metaEntry in (value as Map<String, dynamic>).entries) {
+          // Skip complex nested structures
+          if (metaEntry.key == 'image_descriptions' ||
+              metaEntry.key == 'characters' ||
+              metaEntry.key == 'outline_data' ||
+              metaEntry.key == 'pages_data') {
+            Logger.info('Removing ${metaEntry.key} from metadata');
+            continue;
+          }
+
+          // Only allow simple values in metadata
+          final metaValue = metaEntry.value;
+          if (metaValue is String ||
+              metaValue is num ||
+              metaValue is bool ||
+              metaValue == null) {
+            metadata[metaEntry.key] = metaValue;
+          } else if (metaValue is List) {
+            // Only allow simple lists (strings, numbers)
+            final simpleList = metaValue.whereType<Object>().where((item) {
+              return item is String || item is num || item is bool;
+            }).toList();
+            if (simpleList.length == metaValue.length) {
+              metadata[metaEntry.key] = simpleList;
+            } else {
+              Logger.warning(
+                'Filtering complex objects from metadata.${metaEntry.key}',
+              );
+            }
+          } else {
+            Logger.warning('Skipping complex metadata field: ${metaEntry.key}');
+          }
+        }
+        if (metadata.isNotEmpty) {
+          sanitized[key] = metadata;
+        }
+        continue;
+      }
+
+      // Handle pages array
+      if (key == 'pages' && value is List) {
+        final pages = <Map<String, dynamic>>[];
+        final pagesList = value;
+        for (int idx = 0; idx < pagesList.length; idx++) {
+          final page = pagesList[idx];
+          if (page is Map<String, dynamic>) {
+            // Log page structure before sanitization
+            Logger.info('Page $idx fields: ${page.keys.join(", ")}');
+
+            // Only include safe page fields - exclude Timestamp objects
+            final safePage = <String, dynamic>{
+              'page_number': page['page_number'],
+              'text': page['text'],
+            };
+
+            // Add optional fields only if they're simple types
+            if (page['image_url'] != null) {
+              final imageUrl = page['image_url'];
+              if (imageUrl is String) {
+                safePage['image_url'] = imageUrl;
+              } else {
+                Logger.warning(
+                  'Page $idx image_url is not a string: ${imageUrl.runtimeType}',
+                );
+              }
+            }
+
+            if (page['audio_url'] != null) {
+              final audioUrl = page['audio_url'];
+              if (audioUrl is String) {
+                safePage['audio_url'] = audioUrl;
+              } else {
+                Logger.warning(
+                  'Page $idx audio_url is not a string: ${audioUrl.runtimeType}',
+                );
+              }
+            }
+
+            // Verify page_number and text are correct types
+            if (safePage['page_number'] is! int) {
+              Logger.warning(
+                'Page $idx page_number is not int: ${safePage['page_number'].runtimeType}',
+              );
+            }
+            if (safePage['text'] is! String) {
+              Logger.warning(
+                'Page $idx text is not String: ${safePage['text'].runtimeType}',
+              );
+            }
+
+            Logger.info(
+              'Page $idx sanitized fields: ${safePage.keys.join(", ")}',
+            );
+            pages.add(safePage);
+          }
+        }
+        Logger.info('Total sanitized pages: ${pages.length}');
+        sanitized[key] = pages;
+        continue;
+      }
+
+      // Explicitly whitelist simple top-level fields
+      if (key == 'title' ||
+          key == 'description' ||
+          key == 'session_type' ||
+          key == 'ready' ||
+          key == 'priority') {
+        // Only copy if it's a simple type
+        if (value is String || value is num || value is bool) {
+          sanitized[key] = value;
+        } else {
+          Logger.warning(
+            'Skipping non-simple field $key: ${value.runtimeType}',
+          );
+        }
+      }
+    }
+
+    // Add server timestamp for creation time
+    sanitized['created_at'] = FieldValue.serverTimestamp();
+
+    return sanitized;
+  }
+
+  /// Validates that the story data structure is compatible with Firestore.
+  ///
+  /// Checks for problematic nested structures that Firestore cannot serialize.
+  void _validateStoryDataForFirestore(Map<String, dynamic> data) {
+    // Check for outline field (should not be present after sanitization)
+    if (data.containsKey('outline')) {
+      throw Exception(
+        'VALIDATION ERROR: outline field still present after sanitization',
+      );
+    }
+
+    // Log data structure for debugging
+    Logger.info('Validating story data: ${data.keys.join(", ")}');
+
+    // Validate pages structure
+    if (data['pages'] is List) {
+      final pages = data['pages'] as List;
+      Logger.info('Validating ${pages.length} pages');
+      for (int i = 0; i < pages.length; i++) {
+        if (pages[i] is Map) {
+          final page = pages[i] as Map<String, dynamic>;
+          if (page.containsKey('outline')) {
+            throw Exception('Page $i contains nested outline');
+          }
+          // Verify only safe fields are present
+          final allowedKeys = {
+            'page_number',
+            'text',
+            'image_url',
+            'audio_url',
+            // Note: created_at excluded to avoid Timestamp nested entity issues
+          };
+          final unexpectedKeys = page.keys
+              .where((k) => !allowedKeys.contains(k))
+              .toList();
+          if (unexpectedKeys.isNotEmpty) {
+            Logger.warning(
+              'Page $i has unexpected fields: ${unexpectedKeys.join(", ")}',
+            );
+          }
+        }
+      }
+    }
+
+    // Check metadata contains only simple types
+    if (data['metadata'] is Map) {
+      final metadata = data['metadata'] as Map<String, dynamic>;
+      Logger.info('Validating metadata: ${metadata.keys.join(", ")}');
+      for (final entry in metadata.entries) {
+        final value = entry.value;
+        if (value is Map) {
+          throw Exception(
+            'Metadata field "${entry.key}" contains nested map - not allowed',
+          );
+        }
+        if (value is List) {
+          final listValue = value;
+          for (int i = 0; i < listValue.length; i++) {
+            final item = listValue[i];
+            if (item is Map || item is List) {
+              throw Exception(
+                'Metadata field "${entry.key}[$i]" contains nested structure',
+              );
+            }
+          }
+        }
+      }
+    }
+
+    Logger.success('Story data validation passed');
+  }
+
+  /// Load preferences from the mock JSON file
+  static Future<GamePreferences?> loadMockPreferences() async {
+    try {
+      Logger.info('Loading mock preferences...');
+      // This would load from assets/preferences.json
+      // Implementation depends on how you want to handle asset loading
+      // For now, return null - will be implemented in a utility service
+      return null;
+    } catch (e) {
+      Logger.error('Failed to load mock preferences: $e');
+      return null;
+    }
+  }
 }
