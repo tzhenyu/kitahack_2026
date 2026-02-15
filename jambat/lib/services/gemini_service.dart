@@ -10,7 +10,9 @@ import '../models/preferences.dart';
 import '../models/character_description.dart';
 import '../models/outline_page.dart';
 import '../models/story_outline.dart';
+import '../models/word_timing.dart';
 import 'logger_service.dart';
+import 'word_timing_service.dart';
 
 class GenerativeAIService {
   final String _apiKey;
@@ -694,7 +696,8 @@ INSTRUCTIONS:
   }
 
   /// Generate audio using Gemini TTS and store to Firebase Cloud Storage
-  Future<String?> generateAudio(
+  /// Returns tuple of (audioUrl, wordTimings)
+  Future<({String? audioUrl, List<WordTiming>? wordTimings})?> generateAudio(
     String text, {
     String? storyId,
     int? pageNumber,
@@ -753,6 +756,20 @@ INSTRUCTIONS:
       // Convert base64 to bytes (raw PCM data)
       final pcmBytes = base64Decode(audioBase64);
 
+      // Calculate audio duration from PCM data
+      // Gemini TTS outputs: s16le 24000Hz mono (2 bytes per sample)
+      final sampleCount = pcmBytes.length ~/ 2; // 16-bit = 2 bytes per sample
+      final durationMs = (sampleCount / 24000 * 1000).round();
+
+      Logger.info('Audio duration: ${durationMs}ms');
+
+      // Calculate word timings
+      final wordTimings = WordTimingService.calculateWordTimings(
+        text,
+        durationMs,
+      );
+      Logger.info('Generated ${wordTimings.length} word timings');
+
       // Wrap raw PCM data in WAV container
       // Gemini TTS outputs: s16le 24000Hz mono
       final wavBytes = _wrapPcmInWav(pcmBytes, sampleRate: 24000, channels: 1);
@@ -769,7 +786,7 @@ INSTRUCTIONS:
       final downloadUrl = await storageRef.getDownloadURL();
       Logger.info('Audio uploaded to Cloud Storage: $downloadUrl');
 
-      return downloadUrl; // Return Cloud Storage download URL
+      return (audioUrl: downloadUrl, wordTimings: wordTimings);
     } catch (e) {
       Logger.error('Failed to generate audio: $e');
       return null;
@@ -791,25 +808,31 @@ INSTRUCTIONS:
 
       for (final page in story.pages) {
         try {
-          final audioUrl = await generateAudio(
+          final audioResult = await generateAudio(
             page.text,
             storyId: storyId,
             pageNumber: page.pageNumber,
           );
 
-          // Create updated page with audio URL
+          // Create updated page with audio URL and word timings
           updatedPages.add(
             StoryPage(
               pageNumber: page.pageNumber,
               text: page.text,
               imageUrl: page.imageUrl,
-              audioUrl: audioUrl,
+              audioUrl: audioResult?.audioUrl,
+              wordTimings: audioResult?.wordTimings,
               createdAt: page.createdAt,
             ),
           );
 
-          if (audioUrl != null) {
+          if (audioResult?.audioUrl != null) {
             Logger.success('Audio generated for page ${page.pageNumber}');
+            if (audioResult!.wordTimings != null) {
+              Logger.info(
+                'Page ${page.pageNumber}: ${audioResult.wordTimings!.length} word timings generated',
+              );
+            }
           } else {
             Logger.warning(
               'Failed to generate audio for page ${page.pageNumber}',

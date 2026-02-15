@@ -6,6 +6,7 @@ import '../models/preferences.dart';
 import '../repositories/story_repository.dart';
 import '../repositories/fallback_story_repository.dart';
 import '../services/logger_service.dart';
+import '../services/word_timing_service.dart';
 
 class StoryViewModel extends ChangeNotifier {
   final StoryRepository _repository;
@@ -19,6 +20,7 @@ class StoryViewModel extends ChangeNotifier {
   bool _isPlaying = false;
   double _audioProgress = 0.0;
   int _startTime = 0; // For session duration tracking
+  int? _highlightedWordIndex; // Index of currently highlighted word
 
   // Getters
   StoryModel? get currentStory => _currentStory;
@@ -29,6 +31,7 @@ class StoryViewModel extends ChangeNotifier {
   bool get isPlaying => _isPlaying;
   double get audioProgress => _audioProgress;
   int get sessionDuration => DateTime.now().millisecondsSinceEpoch - _startTime;
+  int? get highlightedWordIndex => _highlightedWordIndex;
 
   // Computed properties
   StoryPage? get currentPage =>
@@ -56,6 +59,26 @@ class StoryViewModel extends ChangeNotifier {
         final progress =
             position.inMilliseconds / _audioPlayer.duration!.inMilliseconds;
         updateAudioProgress(progress);
+
+        // Update highlighted word index based on audio position
+        if (currentPage?.wordTimings != null) {
+          final newHighlightedIndex = WordTimingService.findWordIndexAtTime(
+            currentPage!.wordTimings!,
+            position.inMilliseconds,
+          );
+
+          if (newHighlightedIndex != _highlightedWordIndex) {
+            _highlightedWordIndex = newHighlightedIndex;
+            if (_highlightedWordIndex != null) {
+              final word =
+                  currentPage!.wordTimings![_highlightedWordIndex!].word;
+              Logger.info(
+                'Highlighting word $_highlightedWordIndex: "$word" at ${position.inMilliseconds}ms',
+              );
+            }
+            notifyListeners();
+          }
+        }
       }
     });
 
@@ -211,6 +234,7 @@ class StoryViewModel extends ChangeNotifier {
   void goToPage(int pageIndex) {
     if (pageIndex >= 0 && pageIndex < totalPages) {
       _currentPageIndex = pageIndex;
+      _highlightedWordIndex = null; // Reset highlighting when changing pages
       Logger.info('Jumped to page ${_currentPageIndex + 1}');
       notifyListeners();
     }
@@ -258,6 +282,7 @@ class StoryViewModel extends ChangeNotifier {
     try {
       // Update UI immediately
       _isPlaying = false;
+      _highlightedWordIndex = null; // Reset highlighting when pausing
       notifyListeners();
 
       await _audioPlayer.pause();

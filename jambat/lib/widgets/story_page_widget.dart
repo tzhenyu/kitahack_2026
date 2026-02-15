@@ -6,6 +6,7 @@ class StoryPageWidget extends StatefulWidget {
   final bool isActive;
   final Duration transitionDuration;
   final VoidCallback? onPageTransitionComplete;
+  final int? highlightedWordIndex;
 
   const StoryPageWidget({
     Key? key,
@@ -13,6 +14,7 @@ class StoryPageWidget extends StatefulWidget {
     this.isActive = true,
     this.transitionDuration = const Duration(milliseconds: 600),
     this.onPageTransitionComplete,
+    this.highlightedWordIndex,
   }) : super(key: key);
 
   @override
@@ -118,21 +120,88 @@ class _StoryPageWidgetState extends State<StoryPageWidget>
               // Text
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                child: Text(
-                  widget.page.text,
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    fontSize: 18,
-                    height: 1.8,
-                    color: Colors.grey[800],
-                  ),
-                  textAlign: TextAlign.justify,
-                ),
+                child: _buildHighlightedText(context),
               ),
               const SizedBox(height: 32),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  /// Build text with word highlighting based on current audio position
+  Widget _buildHighlightedText(BuildContext context) {
+    // If no word timings available, show regular text
+    if (widget.page.wordTimings == null || widget.page.wordTimings!.isEmpty) {
+      return Text(
+        widget.page.text,
+        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+          fontSize: 18,
+          height: 1.8,
+          color: Colors.grey[800],
+        ),
+        textAlign: TextAlign.justify,
+      );
+    }
+
+    // Build highlighted text using RichText and TextSpans
+    // NOTE: Use same word splitting logic as WordTimingService for proper alignment
+    final words = widget.page.text
+        .split(RegExp(r'\s+'))
+        .where((word) => word.trim().isNotEmpty)
+        .toList();
+
+    final textSpans = <TextSpan>[];
+    int cleanWordIndex =
+        0; // Index in the cleaned word list (matches timing data)
+
+    for (int i = 0; i < words.length; i++) {
+      final displayWord = words[i];
+      final cleanWord = displayWord.replaceAll(RegExp(r'[^\w]'), '').trim();
+
+      // Only increment cleanWordIndex if this word contains actual letters/numbers
+      final isHighlighted =
+          cleanWord.isNotEmpty && widget.highlightedWordIndex == cleanWordIndex;
+
+      textSpans.add(
+        TextSpan(
+          text: displayWord,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            fontSize: 18,
+            height: 1.8,
+            color: Colors.grey[800],
+            backgroundColor: isHighlighted
+                ? Colors.yellow.withValues(alpha: 0.6)
+                : null,
+            fontWeight: isHighlighted ? FontWeight.bold : null,
+          ),
+        ),
+      );
+
+      // Increment clean word index only for words that have actual content
+      if (cleanWord.isNotEmpty) {
+        cleanWordIndex++;
+      }
+
+      // Add space between words (except for the last word)
+      if (i < words.length - 1) {
+        textSpans.add(
+          TextSpan(
+            text: ' ',
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              fontSize: 18,
+              height: 1.8,
+              color: Colors.grey[800],
+            ),
+          ),
+        );
+      }
+    }
+
+    return RichText(
+      textAlign: TextAlign.justify,
+      text: TextSpan(children: textSpans),
     );
   }
 }

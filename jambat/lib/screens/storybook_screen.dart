@@ -176,9 +176,14 @@ class _StoryContent extends StatelessWidget {
               viewModel.goToPage(index);
             },
             itemCount: viewModel.totalPages,
-            itemBuilder: (context, index) => StoryPageWidget(
-              page: viewModel.currentStory!.pages[index],
-              isActive: index == viewModel.currentPageIndex,
+            itemBuilder: (context, index) => Consumer<StoryViewModel>(
+              builder: (context, vm, child) => StoryPageWidget(
+                page: viewModel.currentStory!.pages[index],
+                isActive: index == viewModel.currentPageIndex,
+                highlightedWordIndex: index == viewModel.currentPageIndex
+                    ? vm.highlightedWordIndex
+                    : null,
+              ),
             ),
           ),
         ),
