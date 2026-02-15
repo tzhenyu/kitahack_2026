@@ -4,7 +4,6 @@ import '../models/story_model.dart';
 import '../models/story_page.dart';
 import '../models/preferences.dart';
 import '../repositories/story_repository.dart';
-import '../repositories/fallback_story_repository.dart';
 import '../services/logger_service.dart';
 import '../services/word_timing_service.dart';
 
@@ -109,10 +108,7 @@ class StoryViewModel extends ChangeNotifier {
       );
 
       if (story == null) {
-        Logger.warning('Story not found, using fallback');
-        // Use a default preferences for fallback
-        final fallbackPrefs = GamePreferences(name: 'Child');
-        story = FallbackStoryRepository.createFallbackStory(fallbackPrefs);
+        throw Exception('Story not found in repository');
       }
 
       _currentStory = story;
@@ -164,48 +160,22 @@ class StoryViewModel extends ChangeNotifier {
       );
 
       if (story == null) {
-        Logger.warning('Story generation failed, using fallback');
-        _setProgressMessage('Loading backup story...');
-        story = FallbackStoryRepository.createFallbackStory(preferences);
-
-        // Cache the fallback story so it can be retrieved later
-        try {
-          await _repository.cacheStory(parentUid, childId, story);
-          Logger.info('Fallback story cached: ${story.id}');
-        } catch (cacheError) {
-          Logger.error('Failed to cache fallback story: $cacheError');
-          // Continue anyway - the story is still in memory
-        }
-      } else {
-        // Phase 3: Finalizing (happens in repository)
-        _setProgressMessage('Finalizing your story...');
-
-        // Cache the story
-        await _repository.cacheStory(parentUid, childId, story);
-        Logger.info('Story generated and cached: ${story.title}');
+        throw Exception('Story generation failed');
       }
+
+      // Phase 3: Finalizing (happens in repository)
+      _setProgressMessage('Finalizing your story...');
+
+      // Cache the story
+      await _repository.cacheStory(parentUid, childId, story);
+      Logger.info('Story generated and cached: ${story.title}');
 
       _currentStory = story;
       _currentPageIndex = 0;
       _clearProgressMessage();
     } catch (e) {
       Logger.error('Exception while generating story: $e');
-      Logger.info('Using emergency fallback story');
-      _setProgressMessage('Using emergency backup story...');
-
-      // Use emergency fallback
-      _currentStory = FallbackStoryRepository.createEmergencyStory(preferences);
-      _currentPageIndex = 0;
-
-      // Cache the emergency story so it can be retrieved later
-      try {
-        await _repository.cacheStory(parentUid, childId, _currentStory!);
-        Logger.info('Emergency story cached: ${_currentStory!.id}');
-      } catch (cacheError) {
-        Logger.error('Failed to cache emergency story: $cacheError');
-        // Continue anyway - the story is still in memory
-      }
-
+      _setError('Unable to generate story. Please try again.');
       _clearProgressMessage();
     } finally {
       _setLoading(false);
