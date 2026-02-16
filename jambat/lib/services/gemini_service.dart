@@ -568,7 +568,7 @@ pages:
           );
           return null;
         }
-        for (var charData in charactersData as List) {
+        for (var charData in charactersData) {
           final char = charData as Map<String, dynamic>;
           characters.add(
             CharacterDescription(
@@ -592,7 +592,7 @@ pages:
           );
           return null;
         }
-        for (var pageData in pagesData as List) {
+        for (var pageData in pagesData) {
           final page = pageData as Map<String, dynamic>;
           pages.add(
             OutlinePage(
@@ -675,11 +675,9 @@ pages:
           );
           return null;
         }
-        Logger.info(
-          'Found ${(pagesData as List).length} pages in narrative response',
-        );
+        Logger.info('Found ${pagesData.length} pages in narrative response');
 
-        for (var pageData in pagesData as List) {
+        for (var pageData in pagesData) {
           final page = pageData as Map<String, dynamic>;
           pages.add(
             StoryPage(
@@ -1008,21 +1006,22 @@ pages:
         updatedPages.addAll(batchResults);
       }
 
-      // Check if all pages succeeded (atomic: all or nothing)
+      // Graceful degradation: keep successful pages, skip failed ones
+      final successCount = updatedPages.whereType<StoryPage>().length;
       final failedCount = updatedPages.whereType<Null>().length;
+
       if (failedCount > 0) {
-        Logger.error(
-          'Audio generation failed for $failedCount page(s) - aborting story generation',
+        Logger.warning(
+          'Audio generation: $successCount/${story.pageCount} pages succeeded, $failedCount page(s) failed - continuing with available audio',
         );
-        return null;
+      } else {
+        Logger.success(
+          'Audio generation complete: $successCount/${story.pageCount} pages',
+        );
       }
 
-      final successCount = updatedPages.whereType<StoryPage>().length;
-      Logger.success(
-        'Audio generation complete: $successCount/${story.pageCount} pages',
-      );
-
-      // Return updated story with audio URLs
+      // Return updated story with audio URLs (only for successful pages)
+      // Failed pages will not have audio but story continues
       return StoryModel(
         id: story.id,
         title: story.title,

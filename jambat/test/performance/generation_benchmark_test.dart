@@ -367,9 +367,7 @@ void main() {
         // Phase 3: 2-5s (unchanged)
         // Total: 45-62s (reduced from 50-65s)
 
-        const newTotalMin = 45;
         const newTotalMax = 62;
-        const oldTotalMin = 50;
         const oldTotalMax = 65;
 
         expect(newTotalMax, lessThan(oldTotalMax));
@@ -408,7 +406,6 @@ void main() {
 
       test('batch size of 3 balances speed vs rate limit safety', () {
         const batchSize = 3;
-        const estimatedRpsPerBatch = 3; // 3 concurrent requests
 
         // Gemini TTS API typical limits: 100+ req/min for free tier
         // 3 req/s = 180 req/min, which is within typical limits

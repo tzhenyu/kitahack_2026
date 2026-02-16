@@ -125,6 +125,7 @@ class FirestoreStoryRepository implements StoryRepository {
       final storyId = narrative.id;
 
       // Generate individual audio files with word timings for each page
+      // Gracefully handles partial failures (some pages may not have audio)
       final storyWithAudio = await _genaiService.generateAudioForStory(
         narrative,
         storyId,
@@ -135,7 +136,15 @@ class FirestoreStoryRepository implements StoryRepository {
         return null;
       }
 
-      Logger.success('Per-page audio with word timings generated successfully');
+      // If no pages have audio, that's a failure - return null
+      if (storyWithAudio.pages.isEmpty) {
+        Logger.error('No pages generated during audio phase');
+        return null;
+      }
+
+      Logger.success(
+        'Per-page audio with word timings generated (${storyWithAudio.pages.length} pages)',
+      );
 
       final phase2bDuration = DateTime.now()
           .difference(phase2bStartTime)
