@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:yaml/yaml.dart';
 import '../models/story_model.dart';
 import '../models/story_page.dart';
 import '../models/preferences.dart';
@@ -26,6 +27,76 @@ class GenerativeAIService {
           ? imageApiKeys
           : [apiKey];
 
+  /// Convert YAML-parsed object to JSON-compatible map/list
+  dynamic _convertYamlToDart(dynamic yamlValue) {
+    if (yamlValue is YamlMap) {
+      return Map<String, dynamic>.from(
+        yamlValue.map((k, v) => MapEntry(k.toString(), _convertYamlToDart(v))),
+      );
+    } else if (yamlValue is YamlList) {
+      return yamlValue.map(_convertYamlToDart).toList();
+    }
+    return yamlValue;
+  }
+
+  /// Parse YAML content and convert to JSON-compatible map
+  Map<String, dynamic> _parseYamlToMap(String yamlContent) {
+    try {
+      final doc = loadYaml(yamlContent);
+      if (doc is YamlMap) {
+        return _convertYamlToDart(doc) as Map<String, dynamic>;
+      }
+      return {};
+    } catch (e) {
+      Logger.error('Failed to parse YAML: $e');
+      return {};
+    }
+  }
+
+  /// Extract YAML content from markdown code block
+  String? _extractYamlFromResponse(String response) {
+    // Try multiple patterns for code block extraction
+    // Pattern 1: Standard ```yaml...``` fence
+    var match = RegExp(
+      r'```+\s*ya?ml\s*([\s\S]*?)\s*```+',
+      caseSensitive: false,
+    ).firstMatch(response);
+
+    if (match != null) {
+      var content = match.group(1)?.trim() ?? '';
+      if (content.isNotEmpty) {
+        return content;
+      }
+    }
+
+    // Pattern 2: Content between any backtick fences
+    match = RegExp(r'```([\s\S]*?)```').firstMatch(response);
+    if (match != null) {
+      var content = match.group(1)?.trim() ?? '';
+      // Remove 'yaml' language specifier if present
+      if (content.startsWith('yaml\n')) {
+        content = content.substring(5).trim();
+      } else if (content.startsWith('yaml')) {
+        content = content.substring(4).trim();
+      }
+      if (content.isNotEmpty) {
+        return content;
+      }
+    }
+
+    // Pattern 3: Clean response by removing fence markers if present
+    var cleaned = response
+        .replaceAll(RegExp(r'^```+\s*ya?ml?\s*', multiLine: false), '')
+        .replaceAll(RegExp(r'\s*```+\s*$'), '')
+        .trim();
+
+    if (cleaned.isNotEmpty && !cleaned.startsWith('```')) {
+      return cleaned;
+    }
+
+    return null;
+  }
+
   /// Generate story outline with character descriptions and page structure.
   ///
   /// This creates a template for story consistency before narrative expansion.
@@ -38,7 +109,6 @@ class GenerativeAIService {
       Logger.info('Generating story outline for ${preferences.name}...');
 
       final prompt = _buildOutlinePrompt(preferences, contextTag);
-      final schema = _getOutlineJsonSchema();
 
       final response = await http.post(
         Uri.parse(
@@ -57,8 +127,6 @@ class GenerativeAIService {
             'temperature': 0.7,
             'topP': 0.95,
             'maxOutputTokens': 2048,
-            'responseMimeType': 'application/json',
-            'responseSchema': schema,
           },
         }),
       );
@@ -106,7 +174,6 @@ class GenerativeAIService {
       Logger.info('Generating narrative for ${outline.title}...');
 
       final prompt = _buildNarrativePrompt(outline, preferences);
-      final schema = _getNarrativeJsonSchema();
 
       final response = await http.post(
         Uri.parse(
@@ -125,8 +192,6 @@ class GenerativeAIService {
             'temperature': 0.7,
             'topP': 0.95,
             'maxOutputTokens': 3000,
-            'responseMimeType': 'application/json',
-            'responseSchema': schema,
           },
         }),
       );
@@ -382,7 +447,38 @@ INSTRUCTIONS:
 6. Each page should advance the story with clear visual moments
 7. End with a positive moral or lesson about $values
 
-IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency.''';
+IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency.
+
+RESPONSE FORMAT (YAML in code block):
+Use literal block scalar (|) for longer text fields:
+```yaml
+title: Story Title Here
+description: One sentence summary
+art_style_instruction: |
+  Watercolor children's book style, bright colors,
+  soft edges, whimsical characters
+color_palette: warm browns, sky blue, forest green, sunset orange
+characters:
+  - name: Character Name
+    appearance: |
+      Detailed physical description including age, skin tone,
+      hair style and color, clothing, distinctive features
+    personality: Key personality traits
+    role: protagonist
+    visual_reference: Art style notes
+pages:
+  - page_number: 1
+    summary: Brief plot summary (15-30 words)
+    image_description: |
+      Detailed scene description for illustration
+      including colors, mood, key visual elements
+    scene_context: Location, time, mood
+  - page_number: 2
+    summary: Page 2 summary
+    image_description: |
+      Page 2 detailed scene description
+    scene_context: Page 2 context
+```''';
   }
 
   /// Build the prompt for narrative expansion
@@ -416,47 +512,102 @@ INSTRUCTIONS:
 3. Language: ${preferences.motherTongue}
 4. Keep age-appropriate and fun
 5. Create smooth transitions between pages
-6. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}''';
+6. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
+
+RESPONSE FORMAT (YAML in code block):
+Use literal block scalar (|) syntax for text to safely handle quotes and special characters:
+```yaml
+pages:
+  - page_number: 1
+    text: |
+      Full narrative text for page 1 (50-100 words).
+      Can contain quotes like "dialog", dashes, and special characters.
+  - page_number: 2
+    text: |
+      Full narrative text for page 2 (50-100 words).
+```''';
   }
 
-  /// Parse outline response from Gemini (structured output)
+  /// Parse outline response from Gemini (YAML format)
   StoryOutline? _parseOutlineResponse(
     String response,
     GamePreferences preferences,
   ) {
     try {
-      // Response is already valid JSON from structured output
-      final decoded = jsonDecode(response) as Map<String, dynamic>;
+      // Extract YAML from response
+      final yamlContent = _extractYamlFromResponse(response);
+      if (yamlContent == null || yamlContent.isEmpty) {
+        Logger.error('No YAML found in outline response');
+        Logger.error(
+          'Response preview: ${response.length > 150 ? response.substring(0, 150) : response}',
+        );
+        return null;
+      }
+
+      Logger.info(
+        'Extracted YAML (${yamlContent.length} chars): ${yamlContent.length > 100 ? yamlContent.substring(0, 100) : yamlContent}...',
+      );
+
+      // Parse YAML to map
+      final decoded = _parseYamlToMap(yamlContent);
+
+      if (decoded.isEmpty) {
+        Logger.error('Failed to decode YAML outline response');
+        return null;
+      }
+
+      Logger.info('Decoded outline keys: ${decoded.keys.toList()}');
 
       // Parse characters
       final characters = <CharacterDescription>[];
-      final charactersData = decoded['characters'] as List? ?? [];
-      for (var charData in charactersData) {
-        final char = charData as Map<String, dynamic>;
-        characters.add(
-          CharacterDescription(
-            name: char['name'] as String? ?? 'Unknown',
-            appearance: char['appearance'] as String? ?? '',
-            personality: char['personality'] as String? ?? '',
-            role: char['role'] as String? ?? 'character',
-            visualReference: char['visual_reference'] as String? ?? '',
-          ),
-        );
+      final charactersData = decoded['characters'];
+      if (charactersData != null) {
+        if (charactersData is! List) {
+          Logger.error(
+            'Expected characters to be a List, got ${charactersData.runtimeType}',
+          );
+          return null;
+        }
+        for (var charData in charactersData as List) {
+          final char = charData as Map<String, dynamic>;
+          characters.add(
+            CharacterDescription(
+              name: char['name'] as String? ?? 'Unknown',
+              appearance: char['appearance'] as String? ?? '',
+              personality: char['personality'] as String? ?? '',
+              role: char['role'] as String? ?? 'character',
+              visualReference: char['visual_reference'] as String? ?? '',
+            ),
+          );
+        }
       }
 
       // Parse pages
       final pages = <OutlinePage>[];
-      final pagesData = decoded['pages'] as List? ?? [];
-      for (var pageData in pagesData) {
-        final page = pageData as Map<String, dynamic>;
-        pages.add(
-          OutlinePage(
-            pageNumber: page['page_number'] as int? ?? pages.length + 1,
-            summary: page['summary'] as String? ?? '',
-            imageDescription: page['image_description'] as String? ?? '',
-            sceneContext: page['scene_context'] as String? ?? '',
-          ),
-        );
+      final pagesData = decoded['pages'];
+      if (pagesData != null) {
+        if (pagesData is! List) {
+          Logger.error(
+            'Expected pages to be a List, got ${pagesData.runtimeType}',
+          );
+          return null;
+        }
+        for (var pageData in pagesData as List) {
+          final page = pageData as Map<String, dynamic>;
+          pages.add(
+            OutlinePage(
+              pageNumber: page['page_number'] as int? ?? pages.length + 1,
+              summary: page['summary'] as String? ?? '',
+              imageDescription: page['image_description'] as String? ?? '',
+              sceneContext: page['scene_context'] as String? ?? '',
+            ),
+          );
+        }
+      }
+
+      if (pages.isEmpty) {
+        Logger.error('No pages found in outline response');
+        return null;
       }
 
       // Generate random visual seed
@@ -477,38 +628,69 @@ INSTRUCTIONS:
       );
     } catch (e) {
       Logger.error('Failed to parse outline response: $e');
+      Logger.error(
+        'Response preview: ${response.length > 200 ? response.substring(0, 200) : response}',
+      );
       return null;
     }
   }
 
-  /// Parse narrative response from Gemini (structured output)
+  /// Parse narrative response from Gemini (YAML format)
   StoryModel? _parseNarrativeResponse(
     String response,
     StoryOutline outline,
     GamePreferences preferences,
   ) {
     try {
-      // Response is already valid JSON from structured output
-      final decoded = jsonDecode(response) as Map<String, dynamic>;
+      // Extract YAML from response
+      final yamlContent = _extractYamlFromResponse(response);
+      if (yamlContent == null || yamlContent.isEmpty) {
+        Logger.error('No YAML found in narrative response');
+        Logger.error(
+          'Response preview: ${response.length > 150 ? response.substring(0, 150) : response}',
+        );
+        return null;
+      }
+
+      Logger.info(
+        'Extracted YAML (${yamlContent.length} chars): ${yamlContent.length > 100 ? yamlContent.substring(0, 100) : yamlContent}...',
+      );
+
+      // Parse YAML to map
+      final decoded = _parseYamlToMap(yamlContent);
+
+      if (decoded.isEmpty) {
+        Logger.error('Failed to decode YAML narrative response');
+        return null;
+      }
 
       Logger.info('Narrative response decoded, keys: ${decoded.keys.toList()}');
 
       final pages = <StoryPage>[];
-      final pagesData = decoded['pages'] as List? ?? [];
-
-      Logger.info('Found ${pagesData.length} pages in narrative response');
-
-      for (var pageData in pagesData) {
-        final page = pageData as Map<String, dynamic>;
-        pages.add(
-          StoryPage(
-            pageNumber: page['page_number'] as int? ?? pages.length + 1,
-            text: page['text'] as String? ?? '',
-            imageUrl: null, // Will be set from generated images
-            audioUrl: null, // Will be set from generated audio
-            createdAt: DateTime.now(),
-          ),
+      final pagesData = decoded['pages'];
+      if (pagesData != null) {
+        if (pagesData is! List) {
+          Logger.error(
+            'Expected pages to be a List, got ${pagesData.runtimeType}',
+          );
+          return null;
+        }
+        Logger.info(
+          'Found ${(pagesData as List).length} pages in narrative response',
         );
+
+        for (var pageData in pagesData as List) {
+          final page = pageData as Map<String, dynamic>;
+          pages.add(
+            StoryPage(
+              pageNumber: page['page_number'] as int? ?? pages.length + 1,
+              text: page['text'] as String? ?? '',
+              imageUrl: null, // Will be set from generated images
+              audioUrl: null, // Will be set from generated audio
+              createdAt: DateTime.now(),
+            ),
+          );
+        }
       }
 
       if (pages.isEmpty) {
@@ -793,62 +975,51 @@ INSTRUCTIONS:
     }
   }
 
-  /// Generate audio for all pages in a story and return updated story with audio URLs.
+  /// Generate audio for all pages in a story with parallel processing.
   ///
-  /// Iterates through each page and generates audio sequentially,
-  /// updating page audioUrl fields with Cloud Storage download URLs.
+  /// Processes up to 3 pages concurrently using Future.wait() for faster
+  /// generation. Includes exponential backoff retry logic for rate limits.
+  /// Returns updated story with audio URLs and word timings for all pages.
   Future<StoryModel?> generateAudioForStory(
     StoryModel story,
     String storyId,
   ) async {
     try {
-      Logger.info('Generating audio for ${story.pageCount} pages...');
+      Logger.info(
+        'Generating audio for ${story.pageCount} pages (parallel, max 3 concurrent)...',
+      );
 
-      final updatedPages = <StoryPage>[];
+      const maxConcurrent = 3;
+      final updatedPages = <StoryPage?>[];
 
-      for (final page in story.pages) {
-        try {
-          final audioResult = await generateAudio(
-            page.text,
-            storyId: storyId,
-            pageNumber: page.pageNumber,
-          );
+      // Process pages in batches of 3 for parallel generation
+      for (int i = 0; i < story.pages.length; i += maxConcurrent) {
+        final batch = story.pages.skip(i).take(maxConcurrent).toList();
 
-          // Create updated page with audio URL and word timings
-          updatedPages.add(
-            StoryPage(
-              pageNumber: page.pageNumber,
-              text: page.text,
-              imageUrl: page.imageUrl,
-              audioUrl: audioResult?.audioUrl,
-              wordTimings: audioResult?.wordTimings,
-              createdAt: page.createdAt,
-            ),
-          );
+        Logger.info(
+          'Processing audio batch ${i ~/ maxConcurrent + 1}: pages ${batch.map((p) => p.pageNumber).join(", ")}',
+        );
 
-          if (audioResult?.audioUrl != null) {
-            Logger.success('Audio generated for page ${page.pageNumber}');
-            if (audioResult!.wordTimings != null) {
-              Logger.info(
-                'Page ${page.pageNumber}: ${audioResult.wordTimings!.length} word timings generated',
-              );
-            }
-          } else {
-            Logger.warning(
-              'Failed to generate audio for page ${page.pageNumber}',
-            );
-          }
-        } catch (e) {
-          Logger.error(
-            'Error generating audio for page ${page.pageNumber}: $e',
-          );
-          // Add page with no audio on error
-          updatedPages.add(page);
-        }
+        // Process batch in parallel with Future.wait()
+        final batchResults = await Future.wait(
+          batch.map((page) => _generateAudioWithRetry(page, storyId: storyId)),
+        );
+
+        updatedPages.addAll(batchResults);
       }
 
+      // Check if all pages succeeded (atomic: all or nothing)
+      final failedCount = updatedPages.whereType<Null>().length;
+      if (failedCount > 0) {
+        Logger.error(
+          'Audio generation failed for $failedCount page(s) - aborting story generation',
+        );
+        return null;
+      }
+
+      final successCount = updatedPages.whereType<StoryPage>().length;
       Logger.success(
-        'Audio generation complete: ${updatedPages.where((p) => p.audioUrl != null).length}/${story.pageCount} pages',
+        'Audio generation complete: $successCount/${story.pageCount} pages',
       );
 
       // Return updated story with audio URLs
@@ -856,7 +1027,7 @@ INSTRUCTIONS:
         id: story.id,
         title: story.title,
         description: story.description,
-        pages: updatedPages,
+        pages: updatedPages.whereType<StoryPage>().toList(),
         sessionType: story.sessionType,
         metadata: story.metadata,
         ready: story.ready,
@@ -868,6 +1039,67 @@ INSTRUCTIONS:
       Logger.error('Failed to generate audio for story: $e');
       return null;
     }
+  }
+
+  /// Generate audio for a single page with exponential backoff retry logic.
+  ///
+  /// Retries up to 3 times on rate limit (429) errors with exponential backoff.
+  /// Returns the updated page with audio URL and word timings, or null on failure.
+  Future<StoryPage?> _generateAudioWithRetry(
+    StoryPage page, {
+    required String storyId,
+    int maxRetries = 3,
+  }) async {
+    int retryCount = 0;
+
+    while (retryCount < maxRetries) {
+      try {
+        final audioResult = await generateAudio(
+          page.text,
+          storyId: storyId,
+          pageNumber: page.pageNumber,
+        );
+
+        if (audioResult?.audioUrl != null) {
+          Logger.success('Audio generated for page ${page.pageNumber}');
+          if (audioResult!.wordTimings != null) {
+            Logger.info(
+              'Page ${page.pageNumber}: ${audioResult.wordTimings!.length} word timings',
+            );
+          }
+
+          return StoryPage(
+            pageNumber: page.pageNumber,
+            text: page.text,
+            imageUrl: page.imageUrl,
+            audioUrl: audioResult.audioUrl,
+            wordTimings: audioResult.wordTimings,
+            createdAt: page.createdAt,
+          );
+        } else {
+          Logger.error('Audio result was null for page ${page.pageNumber}');
+          return null;
+        }
+      } catch (e) {
+        retryCount++;
+
+        if (retryCount >= maxRetries) {
+          Logger.error(
+            'Failed to generate audio for page ${page.pageNumber} after $maxRetries retries: $e',
+          );
+          return null;
+        }
+
+        // Exponential backoff: 1s, 2s, 4s
+        final backoffMs = Duration(seconds: 1 << (retryCount - 1));
+        Logger.warning(
+          'Audio generation failed for page ${page.pageNumber}, retrying in ${backoffMs.inSeconds}s (attempt $retryCount/$maxRetries)',
+        );
+        await Future.delayed(backoffMs);
+      }
+    }
+
+    return null;
   }
 
   /// Ensure user is authenticated for Firebase operations
@@ -1040,131 +1272,5 @@ Generate the story now:
       Logger.error('Failed to parse story response: $e');
       return null;
     }
-  }
-
-  /// Get JSON schema for story outline structured output
-  Map<String, dynamic> _getOutlineJsonSchema() {
-    return {
-      'type': 'object',
-      'properties': {
-        'title': {'type': 'string', 'description': 'The story title'},
-        'description': {
-          'type': 'string',
-          'description': 'One-sentence story summary',
-        },
-        'art_style_instruction': {
-          'type': 'string',
-          'description': 'Art style for all images (e.g., watercolor, cartoon)',
-        },
-        'color_palette': {
-          'type': 'string',
-          'description': 'Color scheme for consistency',
-        },
-        'characters': {
-          'type': 'array',
-          'items': {
-            'type': 'object',
-            'properties': {
-              'name': {'type': 'string', 'description': 'Character name'},
-              'appearance': {
-                'type': 'string',
-                'description': 'Detailed physical description',
-              },
-              'personality': {
-                'type': 'string',
-                'description': 'Key personality traits',
-              },
-              'role': {
-                'type': 'string',
-                'description': 'Character role in story',
-                'enum': [
-                  'protagonist',
-                  'mentor',
-                  'sidekick',
-                  'antagonist',
-                  'character',
-                ],
-              },
-              'visual_reference': {
-                'type': 'string',
-                'description': 'Art style notes for image generation',
-              },
-            },
-            'required': [
-              'name',
-              'appearance',
-              'personality',
-              'role',
-              'visual_reference',
-            ],
-          },
-        },
-        'pages': {
-          'type': 'array',
-          'items': {
-            'type': 'object',
-            'properties': {
-              'page_number': {
-                'type': 'integer',
-                'description': 'Page number (1-indexed)',
-              },
-              'summary': {
-                'type': 'string',
-                'description': 'Brief plot summary (15-30 words)',
-              },
-              'image_description': {
-                'type': 'string',
-                'description': 'Detailed scene description for image',
-              },
-              'scene_context': {
-                'type': 'string',
-                'description': 'Location, time, mood',
-              },
-            },
-            'required': [
-              'page_number',
-              'summary',
-              'image_description',
-              'scene_context',
-            ],
-          },
-        },
-      },
-      'required': [
-        'title',
-        'description',
-        'art_style_instruction',
-        'color_palette',
-        'characters',
-        'pages',
-      ],
-    };
-  }
-
-  /// Get JSON schema for story narrative structured output
-  Map<String, dynamic> _getNarrativeJsonSchema() {
-    return {
-      'type': 'object',
-      'properties': {
-        'pages': {
-          'type': 'array',
-          'items': {
-            'type': 'object',
-            'properties': {
-              'page_number': {
-                'type': 'integer',
-                'description': 'Page number (1-indexed)',
-              },
-              'text': {
-                'type': 'string',
-                'description': 'Full narrative text (50-100 words)',
-              },
-            },
-            'required': ['page_number', 'text'],
-          },
-        },
-      },
-      'required': ['pages'],
-    };
   }
 }

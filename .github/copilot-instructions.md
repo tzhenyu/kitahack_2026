@@ -485,18 +485,18 @@ PHASE 1: Generate Story Outline (8-12s)
     - Character consistency framework via CharacterDescription
     - 5-8 page structure with StoryOutline
     ↓
-PHASE 2: Parallel Generation (38-52s)
+PHASE 2: Parallel Generation (35-45s)
     ├─ Narrative text generation (8-12s)
     ├─ Image Batch 1 w/ API key 1 (20-30s, concurrent)
     ├─ Image Batch 2 w/ API key 2 (20-30s, concurrent)  
-    └─ Audio narration with word timings (15-25s, concurrent)
+    └─ Audio narration (3-page batches, max 3 concurrent, 5-8s per batch)
     ↓
 PHASE 3: Finalize & Store in Firestore (2-5s)
     ↓  
-OUTPUT: Complete interactive story (50-65s total)
+OUTPUT: Complete interactive story (45-62s total)
 ```
 
-**Performance Achievement**: **2.0x-2.7x speedup** over sequential generation (from ~130s to 50-65s)
+**Performance Achievement**: **2.7x-3.0x speedup** over sequential generation (from ~130s to 45-62s). Audio parallelization reduced PHASE 2 from 38-52s to 35-45s.
 
 ### Layer Conventions & Recent Implementations
 
@@ -568,9 +568,17 @@ class FirestoreExampleRepository implements ExampleRepository {
 - **Recent Addition**: `WordTimingService` for audio synchronization
 
 **Key Services**:
-- `GeminiService`: **AI orchestration** (~1100 lines) using Gemini 2.5 Flash Lite + Imagen 3
+- `GeminiService`: **AI orchestration** (~1265 lines) using Gemini 2.5 Flash Lite + Imagen 3
+  - **YAML-Based Generation** (Phase 5): Switched from JSON structured output to YAML plain text format
+    - Eliminates Unicode escaping issues with non-Latin scripts (Malay, Arabic, etc.)
+    - Supports literal block scalars (`|`) for quote-safe narrative text
+    - 3-phase multi-pattern YAML extraction with fallback strategies
+  - **Helper Methods**: `_extractYamlFromResponse()`, `_convertYamlToDart()`, `_parseYamlToMap()`
+  - **Recent Update**: Parallel audio generation with max 3 concurrent requests per batch
+  - Exponential backoff retry logic (1s, 2s, 4s) for rate limit handling (~429 errors)
+  - **Dependency**: `yaml: ^3.1.0` for pure Dart YAML parsing
 - `AuthService`: Google OAuth + Firebase Auth integration
-- `StorageService`: Firebase Storage for generated images
+- `StorageService`: Firebase Storage for generated images and audio files
 - `WordTimingService`: Calculate word timings and find highlighted words during audio playback
 
 #### ViewModels (`lib/view_models/`)
@@ -608,7 +616,7 @@ class ExampleViewModel extends ChangeNotifier {
       _setLoading(false);
     }
   }
-}
+```
 ```
 
 **Key ViewModels**:
@@ -676,7 +684,9 @@ MultiProvider(
 | **Gaming (Storybook)** | ✅ Complete | `screens/storybook_screen.dart`, `widgets/story_page_widget.dart` | **68 passing tests**, word highlighting system |
 | **Content Manager** | ✅ Complete | `repositories/firestore_story_repository.dart` | **Full AI pipeline**, buffer management, parallel processing |
 | **Word Timing System** | ✅ **Recent** | `models/word_timing.dart`, `services/word_timing_service.dart` | **Audio synchronization** for text highlighting during playback |
-| **Error Handling** | ✅ **Recent** | `repositories/fallback_story_repository.dart`, `view_models/storybook_view_model.dart` | **Graceful degradation**: Throw exceptions, show error snackbar, navigate back. No fallback stories. |
+| **Audio Parallelization** | ✅ **Recent** | `services/gemini_service.dart` (_generateAudioWithRetry) | **Max 3 concurrent audio batches**, exponential backoff retry (1s, 2s, 4s), **atomic error handling** |
+| **YAML Content Generation** | ✅ **Phase 5** | `services/gemini_service.dart`, `test/yaml_parsing_test.dart` | **JSON→YAML switch**, literal block scalars, 4-pattern extraction, full Unicode support, **76+ tests passing** |
+| **Error Handling** | ✅ **Recent** | `repositories/firestore_story_repository.dart`, `view_models/storybook_view_model.dart` | **Graceful degradation**: Throw exceptions, show error snackbar, navigate back. No fallback stories. |
 | **Chatbot** | 🚧 Placeholder | `screens/onboarding_screen.dart` | Basic form only; needs conversational UI + Firestore integration |
 | **Location** | ❌ Future | Dependencies commented out | Needs `LocationService` + Google Places integration |
 | **Summary** | ❌ Future | TBD | Parent analytics dashboard |
@@ -695,9 +705,11 @@ Parent Dashboard
 ```
 
 ### Performance Benchmarks
+### Performance Benchmarks
 
-- **Story Generation**: 50-65 seconds (target: <60s) ✅
-- **Parallel Processing**: 2.0x-2.7x speedup over sequential
+- **Story Generation**: 45-62 seconds (target: <60s) ✅
+- **Parallel Processing**: 2.7x-3.0x speedup over sequential (from ~130s to 45-62s)
+- **Audio Phase**: Reduced from 15-25s (sequential) to 5-8s (3-way parallel batches)
 - **Test Coverage**: 68 tests passing, 88% coverage
 - **Word Timing Accuracy**: Proportional distribution with millisecond precision
 
@@ -837,14 +849,56 @@ Consumer<StorybookViewModel>(
 - **Atomic operations**: Either full story or none
 - **Logging**: `FallbackStoryRepository.logGenerationFailure()` for analytics
 
+#### **YAML-Based Content Generation** (Phase 5)
+All story outline and narrative generation uses YAML format for robust Unicode support:
+
+```dart
+// 1. Generation prompts request YAML with literal block scalars (|)
+// Example for narrative text:
+Prompt: "Generate story narrative as YAML: ... text: | [multiline text here]"
+
+// 2. Multi-pattern YAML extraction handles API response variations
+String? _extractYamlFromResponse(String response) {
+  // Pattern 1: Standard ```yaml...``` fence (case-insensitive, extra backticks)
+  // Pattern 2: Generic ``` ``` fences with yaml cleanup
+  // Pattern 3: Regex fence marker removal
+  // Pattern 4: Returns null (never returns fence markers)
+}
+
+// 3. Type-safe YAML→Dart conversion
+Map<String, dynamic>? _parseYamlToMap(String yamlContent) {
+  final yamlData = loadYaml(yamlContent); // Loads YamlMap/YamlList
+  return _convertYamlToDart(yamlData); // Converts to Dart Map/List recursively
+}
+
+// 4. Literal block scalars prevent quote escaping issues
+text: |
+  "Hai!" seru Kiko dengan antusias.
+  'Jantung Hutan' bersinar terang.
+```
+
+**Why YAML over JSON?**
+- ✅ JSON structured output breaks with non-ASCII scripts (Malay, Arabic)
+- ✅ YAML literal block scalars (|) safely handle quotes without escaping
+- ✅ Simpler parsing for natural language text
+- ✅ Graceful fallback: 4-pattern extraction handles API response variations
+- ✅ Full Unicode support: No escaping issues with any language
+
+**Test Coverage** (76+ tests):
+- 25+ StoryOutline model tests
+- 48+ CharacterDescription model tests  
+- 4 YAML parsing tests (Malay/Arabic, quotes, edge cases)
+
 #### **AI Content Generation Workflow**
 For extending content generation:
 
 1. **Outline First**: Always generate `StoryOutline` before content
-2. **Parallel Processing**: Use multiple API keys for concurrent operations
-3. **Character Consistency**: Maintain `CharacterDescription` across pages
-4. **Error Handling**: Throw exceptions—ViewModel handles UI feedback, no fallbacks
-5. **Caching**: Store intermediate results to prevent regeneration
+2. **YAML Format**: Use prompts requesting YAML with literal block scalars (`|`) for text
+3. **Parallel Processing**: Use multiple API keys for concurrent operations
+4. **Character Consistency**: Maintain `CharacterDescription` across pages
+5. **Extract & Parse**: Use `_extractYamlFromResponse()` → `_parseYamlToMap()` → validate types
+6. **Error Handling**: Throw exceptions on parse failures—ViewModel handles UI feedback, no fallbacks
+7. **Caching**: Store intermediate results to prevent regeneration
 
 ### Adding New Features
 

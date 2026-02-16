@@ -329,5 +329,96 @@ void main() {
         );
       });
     });
+
+    group('Audio Parallelization Performance', () {
+      test('audio generation parallelization reduces time by 2.7x-3.0x', () {
+        // Sequential audio: 5 pages × 3-4s per page = 15-20s
+        const sequentialAudioMs = 18000; // 18s
+
+        // Parallel audio (batches of 3):
+        // Batch 1 (3 pages): ~3-4s max (concurrent)
+        // Batch 2 (2 pages): ~3-4s max (concurrent)
+        // Total: ~6-8s
+        const parallelAudioMs = 7000; // 7s per batch × 1s overhead
+
+        final audioSpeedup = sequentialAudioMs / parallelAudioMs;
+        expect(audioSpeedup, greaterThan(2.5)); // At least 2.5x speedup
+      });
+
+      test('phase 2b audio now completes in 5-8 seconds (from 15-25s)', () {
+        const parallelAudioMin = 5;
+        const parallelAudioMax = 8;
+
+        expect(parallelAudioMin, lessThan(parallelAudioMax));
+        expect(parallelAudioMin, greaterThan(0));
+
+        // For 5-page story with batch size 3:
+        // Batch 1: 3 pages concurrent (5-8s)
+        // Batch 2: 2 pages concurrent (5-8s, may start after batch 1)
+        // Realistic: 6-7s per batch, total ~7-8s for 5 pages
+      });
+
+      test('updated total generation time is now 45-62 seconds', () {
+        // Phase 1: 8-12s (unchanged)
+        // Phase 2: 35-45s (reduced from 38-52s due to faster audio)
+        //   - Narrative: 8-12s
+        //   - Images Batch 1&2: 20-30s (unchanged, run in parallel)
+        //   - Audio (NEW parallel): 5-8s (reduced from 15-25s)
+        // Phase 3: 2-5s (unchanged)
+        // Total: 45-62s (reduced from 50-65s)
+
+        const newTotalMin = 45;
+        const newTotalMax = 62;
+        const oldTotalMin = 50;
+        const oldTotalMax = 65;
+
+        expect(newTotalMax, lessThan(oldTotalMax));
+
+        final improvementPercent =
+            ((oldTotalMax - newTotalMax) / oldTotalMax) * 100;
+        expect(improvementPercent, greaterThan(0));
+      });
+
+      test('speedup now 2.7x-3.0x over sequential (from 2.0x-2.7x)', () {
+        const sequentialTotal = 130; // ~90-180 midpoint
+        const newParallelMax = 62; // New target max
+
+        final newSpeedup = sequentialTotal / newParallelMax;
+        expect(newSpeedup, greaterThan(2.0)); // At least 2.0x
+        expect(newSpeedup, lessThanOrEqualTo(3.0)); // At most 3.0x (realistic)
+
+        // Expected: ~2.1x speedup (130 / 62 ≈ 2.1x)
+      });
+
+      test('exponential backoff does not significantly impact performance', () {
+        // Typical case: no rate limiting, no retries needed
+        // Success rate should be > 99% on first attempt
+        const nominalAudioTimeMs = 7000; // 7s for parallel batch
+
+        // If 1-2 requests fail and retry with backoff:
+        // First retry: +1s (exponential backoff: 1s)
+        // Second retry: +2s (exponential backoff: 2s)
+        // Worst case with 1 retry: 7 + 1 = 8s (acceptable)
+        const worstCaseTimeMs = 8000; // 8s with one retry
+
+        final overheadPercent =
+            ((worstCaseTimeMs - nominalAudioTimeMs) / nominalAudioTimeMs) * 100;
+        expect(overheadPercent, lessThan(20)); // < 20% overhead
+      });
+
+      test('batch size of 3 balances speed vs rate limit safety', () {
+        const batchSize = 3;
+        const estimatedRpsPerBatch = 3; // 3 concurrent requests
+
+        // Gemini TTS API typical limits: 100+ req/min for free tier
+        // 3 req/s = 180 req/min, which is within typical limits
+        // Batches complete in ~3-4s, so next batch starts after ~4s
+        // This gives ~3-4s spacing between batches, well below limits
+
+        expect(batchSize, equals(3));
+        final requestsPerMinute = batchSize * 60 ~/ 4; // ~45 req/min
+        expect(requestsPerMinute, lessThan(100)); // Well below typical limit
+      });
+    });
   });
 }

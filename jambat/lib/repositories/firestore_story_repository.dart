@@ -130,13 +130,12 @@ class FirestoreStoryRepository implements StoryRepository {
         storyId,
       );
 
-      if (storyWithAudio != null) {
-        Logger.success(
-          'Per-page audio with word timings generated successfully',
-        );
-      } else {
-        Logger.warning('Audio generation failed, continuing without audio');
+      if (storyWithAudio == null) {
+        Logger.error('Audio generation failed - story generation aborted');
+        return null;
       }
+
+      Logger.success('Per-page audio with word timings generated successfully');
 
       final phase2bDuration = DateTime.now()
           .difference(phase2bStartTime)
@@ -152,7 +151,7 @@ class FirestoreStoryRepository implements StoryRepository {
 
       final List<StoryPage> finalPages = [];
 
-      for (int i = 0; i < narrative.pages.length; i++) {
+      for (int i = 0; i < storyWithAudio.pages.length; i++) {
         String? storageUrl;
 
         if (i < imageBase64List.length && imageBase64List[i] != null) {
@@ -178,12 +177,13 @@ class FirestoreStoryRepository implements StoryRepository {
         }
 
         // Add page with Storage URL and per-page audio with word timings
-        final audioPage = storyWithAudio?.pages[i] ?? narrative.pages[i];
+        // storyWithAudio is guaranteed to have audio for all pages or the story fails
+        final audioPage = storyWithAudio.pages[i];
 
         finalPages.add(
           StoryPage(
-            pageNumber: narrative.pages[i].pageNumber,
-            text: narrative.pages[i].text,
+            pageNumber: audioPage.pageNumber,
+            text: audioPage.text,
             imageUrl: storageUrl,
             audioUrl: audioPage.audioUrl, // Individual audio per page
             wordTimings:
