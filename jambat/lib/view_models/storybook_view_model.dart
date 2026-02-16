@@ -20,6 +20,10 @@ class StoryViewModel extends ChangeNotifier {
   double _audioProgress = 0.0;
   int _startTime = 0; // For session duration tracking
   int? _highlightedWordIndex; // Index of currently highlighted word
+  bool _autoAdvanceEnabled =
+      true; // Auto-advance to next page on audio completion
+  bool _isAutoAdvancing = false; // Guard against multiple auto-advance triggers
+  Function(int pageIndex)? _onPageChangeRequested; // Callback for PageView sync
 
   // Getters
   StoryModel? get currentStory => _currentStory;
@@ -48,6 +52,11 @@ class StoryViewModel extends ChangeNotifier {
     : _repository = repository {
     _audioPlayer = AudioPlayer();
     _setupAudioListeners();
+  }
+
+  /// Register callback for PageView synchronization during auto-advance
+  void setPageChangeCallback(Function(int pageIndex) callback) {
+    _onPageChangeRequested = callback;
   }
 
   /// Setup audio player listeners for progress tracking
@@ -83,8 +92,15 @@ class StoryViewModel extends ChangeNotifier {
 
     _audioPlayer.playerStateStream.listen((state) {
       if (state.processingState == ProcessingState.completed) {
-        pauseAudio();
         Logger.info('Audio playback completed');
+        Logger.info(
+          'Auto-advance status: enabled=$_autoAdvanceEnabled, inProgress=$_isAutoAdvancing, hasNext=$hasNextPage, currentPage=${_currentPageIndex + 1}, totalPages=$totalPages',
+        );
+        if (_autoAdvanceEnabled && !_isAutoAdvancing && hasNextPage) {
+          _autoAdvanceToNextPage();
+        } else {
+          pauseAudio();
+        }
       }
     });
   }
@@ -231,6 +247,7 @@ class StoryViewModel extends ChangeNotifier {
 
       // Update UI immediately
       _isPlaying = true;
+      _autoAdvanceEnabled = true; // Re-enable auto-advance when resuming
       _clearError();
       notifyListeners();
 
@@ -238,7 +255,7 @@ class StoryViewModel extends ChangeNotifier {
       await _audioPlayer.setUrl(page.audioUrl!);
       await _audioPlayer.play();
 
-      Logger.info('Audio playback started');
+      Logger.info('Audio playback started - auto-advance enabled');
     } catch (e) {
       _isPlaying = false;
       _setError('Failed to play audio: $e');
@@ -252,11 +269,12 @@ class StoryViewModel extends ChangeNotifier {
     try {
       // Update UI immediately
       _isPlaying = false;
+      _autoAdvanceEnabled = false; // Disable auto-advance when user pauses
       _highlightedWordIndex = null; // Reset highlighting when pausing
       notifyListeners();
 
       await _audioPlayer.pause();
-      Logger.info('Audio playback paused');
+      Logger.info('Audio playback paused - auto-advance disabled');
     } catch (e) {
       _isPlaying = true;
       Logger.error('Failed to pause audio: $e');
@@ -268,6 +286,60 @@ class StoryViewModel extends ChangeNotifier {
   void updateAudioProgress(double progress) {
     _audioProgress = progress.clamp(0.0, 1.0);
     notifyListeners();
+  }
+
+  /// Auto-advance to next page with audio, or stop if no next page exists
+  Future<void> _autoAdvanceToNextPage() async {
+    if (_isAutoAdvancing) {
+      Logger.warning(
+        'Auto-advance already in progress, ignoring duplicate trigger',
+      );
+      return;
+    }
+
+    Logger.info('Starting auto-advance from page ${_currentPageIndex + 1}');
+    _isAutoAdvancing = true;
+
+    try {
+      int nextPageIndex = _currentPageIndex + 1;
+
+      // Skip pages without audio URLs
+      while (nextPageIndex < totalPages &&
+          (_currentStory?.pages[nextPageIndex].audioUrl == null ||
+              _currentStory!.pages[nextPageIndex].audioUrl!.isEmpty)) {
+        Logger.info(
+          'Skipping page ${nextPageIndex + 1} (no audio), looking for next...',
+        );
+        nextPageIndex++;
+      }
+
+      // If we found a page with audio, advance to it
+      if (nextPageIndex < totalPages) {
+        Logger.info(
+          'Auto-advancing to page ${nextPageIndex + 1} (audio available)',
+        );
+        _currentPageIndex = nextPageIndex;
+        _highlightedWordIndex = null;
+        _onPageChangeRequested?.call(nextPageIndex);
+        notifyListeners();
+
+        // Play audio on new page
+        Logger.info('Playing audio on new page ${nextPageIndex + 1}');
+        await playAudio();
+      } else {
+        // No more pages with audio, stop playback
+        Logger.info(
+          'No more pages with audio available - stopping auto-advance',
+        );
+        await pauseAudio();
+      }
+    } catch (e) {
+      Logger.error('Auto-advance failed: $e');
+      _isAutoAdvancing = false;
+      _setError('Failed to advance to next page: $e');
+    } finally {
+      _isAutoAdvancing = false;
+    }
   }
 
   /// Complete the story and save session log

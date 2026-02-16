@@ -38,6 +38,18 @@ class _StorybookScreenState extends State<StorybookScreen> {
 
   void _loadStory() {
     final viewModel = context.read<StoryViewModel>();
+
+    // Register PageView sync callback for auto-advance
+    viewModel.setPageChangeCallback((pageIndex) {
+      if (_pageController.hasClients) {
+        _pageController.animateToPage(
+          pageIndex,
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeInOut,
+        );
+      }
+    });
+
     viewModel.loadStory(widget.parentUid, widget.childId, widget.sessionId);
   }
 

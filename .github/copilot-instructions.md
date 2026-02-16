@@ -676,12 +676,167 @@ MultiProvider(
 )
 ```
 
+### Audio Auto-Advance Implementation
+
+**Purpose**: Automatically advance to the next page when current page's audio completes, creating seamless story experience without requiring manual pagination.
+
+**Files Modified**:
+- [lib/view_models/storybook_view_model.dart](lib/view_models/storybook_view_model.dart)
+- [lib/screens/storybook_screen.dart](lib/screens/storybook_screen.dart)
+
+**Key Features**:
+
+#### 1. **Auto-Advance State Tracking** ([storybook_view_model.dart lines 24-26](lib/view_models/storybook_view_model.dart#L24-L26))
+
+```dart
+bool _autoAdvanceEnabled = true;        // Enabled by default, disabled on manual pause
+bool _isAutoAdvancing = false;          // Guard against double-triggers
+Function(int pageIndex)? _onPageChangeRequested; // Callback for PageView sync
+```
+
+#### 2. **Audio Completion Handler** ([storybook_view_model.dart lines 109-118](lib/view_models/storybook_view_model.dart#L109-L118))
+
+When audio naturally completes (`ProcessingState.completed`):
+- ✅ **If auto-advance enabled + has next page**: Trigger `_autoAdvanceToNextPage()`
+- ❌ **Otherwise**: Call `pauseAudio()` (end of story or manual pause)
+
+```dart
+_audioPlayer.playerStateStream.listen((state) {
+  if (state.processingState == ProcessingState.completed) {
+    Logger.info('Audio playback completed');
+    if (_autoAdvanceEnabled && !_isAutoAdvancing && hasNextPage) {
+      _autoAdvanceToNextPage();
+    } else {
+      pauseAudio();
+    }
+  }
+});
+```
+
+#### 3. **Manual Pause Disables Auto-Advance** ([storybook_view_model.dart lines 264-274](lib/view_models/storybook_view_model.dart#L264-L274))
+
+```dart
+Future<void> pauseAudio() async {
+  _isPlaying = false;
+  _autoAdvanceEnabled = false; // ← CRITICAL: Disable auto-advance
+  _highlightedWordIndex = null;
+  notifyListeners();
+  await _audioPlayer.pause();
+  Logger.info('Audio playback paused - auto-advance disabled');
+}
+```
+
+#### 4. **Resume Re-Enables Auto-Advance** ([storybook_view_model.dart lines 244-257](lib/view_models/storybook_view_model.dart#L244-L257))
+
+```dart
+Future<void> playAudio() async {
+  // ...
+  _isPlaying = true;
+  _autoAdvanceEnabled = true; // ← CRITICAL: Re-enable on resume
+  _clearError();
+  notifyListeners();
+  // Load and play audio...
+  Logger.info('Audio playback started - auto-advance enabled');
+}
+```
+
+#### 5. **Auto-Advance Logic** ([storybook_view_model.dart lines 287-336](lib/view_models/storybook_view_model.dart#L287-L336))
+
+```dart
+Future<void> _autoAdvanceToNextPage() async {
+  if (_isAutoAdvancing) return; // Guard against race conditions
+  
+  _isAutoAdvancing = true;
+  try {
+    int nextPageIndex = _currentPageIndex + 1;
+    
+    // Skip pages without audio URLs
+    while (nextPageIndex < totalPages &&
+        (_currentStory?.pages[nextPageIndex].audioUrl == null ||
+            _currentStory!.pages[nextPageIndex].audioUrl!.isEmpty)) {
+      Logger.info('Skipping page ${nextPageIndex + 1} (no audio)');
+      nextPageIndex++;
+    }
+    
+    // Advance to page with audio
+    if (nextPageIndex < totalPages) {
+      _currentPageIndex = nextPageIndex;
+      _highlightedWordIndex = null;
+      _onPageChangeRequested?.call(nextPageIndex); // ← PageView sync
+      notifyListeners();
+      await playAudio(); // Load audio on new page
+    } else {
+      // Last page reached, stop
+      Logger.info('No more pages - stopping auto-advance');
+      await pauseAudio();
+    }
+  } catch (e) {
+    Logger.error('Auto-advance failed: $e');
+    _setError('Failed to advance: $e');
+  } finally {
+    _isAutoAdvancing = false;
+  }
+}
+```
+
+#### 6. **PageView Synchronization** ([storybook_screen.dart lines 34-46](lib/screens/storybook_screen.dart#L34-L46))
+
+Register callback in `_loadStory()` to sync PageView when ViewModel advances:
+
+```dart
+void _loadStory() {
+  final viewModel = context.read<StoryViewModel>();
+  
+  // Register PageView sync callback
+  viewModel.setPageChangeCallback((pageIndex) {
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        pageIndex,
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+      );
+    }
+  });
+  
+  viewModel.loadStory(widget.parentUid, widget.childId, widget.sessionId);
+}
+```
+
+**Behavior Matrix**:
+
+| Event | Auto-Advance Enabled | Enabled After | Action |
+|-------|---------------------|---|--------|
+| Audio completes naturally | `true` | `true` | Advance to next page, play audio |
+| Audio completes naturally | `false` | `false` | Pause (user manually paused earlier) |
+| User taps Pause mid-playback | N/A | `false` | Set `_autoAdvanceEnabled = false`, pause audio |
+| User taps Play after pause | N/A | `true` | Set `_autoAdvanceEnabled = true`, resume audio |
+| Page has no audio | N/A | N/A | Skip page, find next page with audio |
+| Last page audio completes | N/A | N/A | Pause (no next page to advance to) |
+| Manual page nav (buttons/swiping) | N/A | N/A | Works independently, auto-advance logic unaffected |
+
+**Error Handling**:
+- ✅ Pages without audio don't crash—user must manually navigate those
+- ✅ If `playAudio()` fails on next page, error logged, user can retry
+- ✅ Guard flag `_isAutoAdvancing` prevents race conditions
+- ✅ All failures caught, logged, UI given clear error message
+
+**Logging** (for debugging):
+```
+[INFO] Audio playback completed
+[INFO] Auto-advance status: enabled=true, inProgress=false, hasNext=true, currentPage=1, totalPages=8
+[INFO] Starting auto-advance from page 1
+[INFO] Auto-advancing to page 2 (audio available)
+[INFO] Playing audio on new page 2
+[INFO] Audio playback started - auto-advance enabled
+```
+
 ### Module Status & Implementation
 
 | Module | Status | Key Files | Notes |
 |--------|--------|-----------|--------|
 | **Login** | ✅ Complete | `screens/login_screen.dart`, `view_models/login_view_model.dart` | Google Auth + PIN mode switching |
-| **Gaming (Storybook)** | ✅ Complete | `screens/storybook_screen.dart`, `widgets/story_page_widget.dart` | **68 passing tests**, word highlighting system |
+| **Gaming (Storybook)** | ✅ Complete | `screens/storybook_screen.dart`, `widgets/story_page_widget.dart` | **68 passing tests**, word highlighting system, **audio auto-advance** |
+| **Audio Auto-Advance** | ✅ **New** | `view_models/storybook_view_model.dart`, `screens/storybook_screen.dart` | Auto-advances to next page when audio completes. Skips pages without audio. User pause disables auto-advance; resume re-enables it. |
 | **Content Manager** | ✅ Complete | `repositories/firestore_story_repository.dart` | **Full AI pipeline**, buffer management, parallel processing |
 | **Word Timing System** | ✅ **Recent** | `models/word_timing.dart`, `services/word_timing_service.dart` | **Audio synchronization** for text highlighting during playback |
 | **Audio Parallelization** | ✅ **Recent** | `services/gemini_service.dart` (_generateAudioWithRetry) | **Max 3 concurrent audio batches**, exponential backoff retry (1s, 2s, 4s), **graceful partial failures** (some pages can skip audio) |
