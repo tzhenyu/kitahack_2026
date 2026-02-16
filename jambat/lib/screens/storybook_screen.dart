@@ -125,6 +125,8 @@ class _StorybookScreenState extends State<StorybookScreen> {
               viewModel: viewModel,
               pageController: _pageController,
               childId: widget.childId,
+              parentUid: widget.parentUid,
+              sessionId: widget.sessionId,
             );
           },
         ),
@@ -164,11 +166,15 @@ class _StoryContent extends StatelessWidget {
   final StoryViewModel viewModel;
   final PageController pageController;
   final String childId;
+  final String parentUid;
+  final String sessionId;
 
   const _StoryContent({
     required this.viewModel,
     required this.pageController,
     required this.childId,
+    required this.parentUid,
+    required this.sessionId,
   });
 
   @override
@@ -250,7 +256,26 @@ class _StoryContent extends StatelessWidget {
                 onPressed: () async {
                   await viewModel.finishStory(childId);
                   if (context.mounted) {
-                    Navigator.pop(context);
+                    // Navigate to vocabulary game
+                    final story = viewModel.currentStory;
+                    if (story != null &&
+                        story.outline != null &&
+                        story.outline!.vocabularyWords.isNotEmpty) {
+                      Navigator.pushNamed(
+                        context,
+                        '/vocabulary_game',
+                        arguments: {
+                          'parentUid': parentUid,
+                          'childId': childId,
+                          'sessionId': sessionId,
+                          'initialDifficultyLevel':
+                              2, // TODO: Get from ChildProfile
+                        },
+                      );
+                    } else {
+                      // No vocabulary data, just go back
+                      Navigator.pop(context);
+                    }
                   }
                 },
                 style: ElevatedButton.styleFrom(

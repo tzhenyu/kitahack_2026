@@ -1,5 +1,6 @@
 import 'character_description.dart';
 import 'outline_page.dart';
+import 'vocabulary_word.dart';
 
 /// Master template for entire story generation, ensures character and style consistency.
 ///
@@ -23,6 +24,10 @@ class StoryOutline {
   /// for ensuring visual consistency across images.
   final List<CharacterDescription> characters;
 
+  /// Vocabulary words extracted from the story (8-12 words).
+  /// Used for the post-story drag-and-drop vocabulary game.
+  final List<VocabularyWord> vocabularyWords;
+
   /// Art style instruction for all images
   /// (e.g., "watercolor children's book, bright colors, soft edges").
   final String artStyleInstruction;
@@ -45,6 +50,7 @@ class StoryOutline {
     required this.description,
     required this.pages,
     required this.characters,
+    required this.vocabularyWords,
     required this.artStyleInstruction,
     required this.colorPalette,
     required this.visualSeed,
@@ -74,6 +80,7 @@ class StoryOutline {
       'description': description,
       'pages': pages.map((page) => page.toMap()).toList(),
       'characters': characters.map((char) => char.toMap()).toList(),
+      'vocabulary_words': vocabularyWords.map((word) => word.toMap()).toList(),
       'art_style_instruction': artStyleInstruction,
       'color_palette': colorPalette,
       'visual_seed': visualSeed,
@@ -87,6 +94,7 @@ class StoryOutline {
   factory StoryOutline.fromMap(Map<String, dynamic> map, String id) {
     final pagesData = map['pages'] as List<dynamic>? ?? [];
     final charactersData = map['characters'] as List<dynamic>? ?? [];
+    final vocabularyData = map['vocabulary_words'] as List<dynamic>? ?? [];
 
     return StoryOutline(
       id: id,
@@ -101,6 +109,9 @@ class StoryOutline {
                 CharacterDescription.fromMap(char as Map<String, dynamic>),
           )
           .toList(),
+      vocabularyWords: vocabularyData
+          .map((word) => VocabularyWord.fromMap(word as Map<String, dynamic>))
+          .toList(),
       artStyleInstruction: map['art_style_instruction'] as String? ?? '',
       colorPalette: map['color_palette'] as String? ?? '',
       visualSeed: map['visual_seed'] as int? ?? 0,
@@ -112,5 +123,5 @@ class StoryOutline {
 
   @override
   String toString() =>
-      'StoryOutline(title: $title, pages: ${pages.length}, characters: ${characters.length})';
+      'StoryOutline(title: $title, pages: ${pages.length}, characters: ${characters.length}, vocab: ${vocabularyWords.length})';
 }

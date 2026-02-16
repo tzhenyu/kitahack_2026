@@ -12,6 +12,7 @@ import '../models/character_description.dart';
 import '../models/outline_page.dart';
 import '../models/story_outline.dart';
 import '../models/word_timing.dart';
+import '../models/vocabulary_word.dart';
 import 'logger_service.dart';
 import 'word_timing_service.dart';
 
@@ -513,6 +514,15 @@ INSTRUCTIONS:
 4. Keep age-appropriate and fun
 5. Create smooth transitions between pages
 6. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
+7. Extract 8-12 vocabulary words from the story for learning
+
+VOCABULARY EXTRACTION CRITERIA:
+- Select meaningful nouns, verbs, or adjectives from the narrative
+- Word length: Easy (4-6 chars, level 1), Medium (7-9 chars, level 2), Hard (10+ chars, level 3)
+- Exclude common words (the, and, is, a, etc.)
+- Include diverse difficulty levels
+- Provide definition in ${preferences.motherTongue}
+- Use example sentence from the actual story text
 
 RESPONSE FORMAT (YAML in code block):
 Use literal block scalar (|) syntax for text to safely handle quotes and special characters:
@@ -525,6 +535,15 @@ pages:
   - page_number: 2
     text: |
       Full narrative text for page 2 (50-100 words).
+vocabulary_words:
+  - word: example
+    definition: A thing used to illustrate something
+    example_sentence: "This is an example sentence from the story."
+    difficulty_level: 2
+  - word: forest
+    definition: A large area with many trees
+    example_sentence: "They walked through the forest together."
+    difficulty_level: 1
 ```''';
   }
 
@@ -619,6 +638,7 @@ pages:
         description: decoded['description'] as String? ?? '',
         pages: pages,
         characters: characters,
+        vocabularyWords: [], // Will be filled during narrative generation
         artStyleInstruction:
             decoded['art_style_instruction'] as String? ??
             'children\'s book style',
@@ -696,6 +716,60 @@ pages:
         return null;
       }
 
+      // Parse vocabulary words
+      final vocabularyWords = <VocabularyWord>[];
+      final vocabularyData = decoded['vocabulary_words'];
+      if (vocabularyData != null) {
+        if (vocabularyData is! List) {
+          Logger.warning(
+            'Expected vocabulary_words to be a List, got ${vocabularyData.runtimeType}',
+          );
+        } else {
+          Logger.info(
+            'Found ${vocabularyData.length} vocabulary words in narrative response',
+          );
+          for (var wordData in vocabularyData) {
+            final word = wordData as Map<String, dynamic>;
+            try {
+              vocabularyWords.add(
+                VocabularyWord.create(
+                  word: word['word'] as String? ?? '',
+                  definition: word['definition'] as String? ?? '',
+                  exampleSentence: word['example_sentence'] as String? ?? '',
+                  difficultyLevel: word['difficulty_level'] as int? ?? 2,
+                ),
+              );
+            } catch (e) {
+              Logger.warning('Failed to parse vocabulary word: $e');
+            }
+          }
+        }
+      }
+
+      if (vocabularyWords.length < 8) {
+        Logger.warning(
+          'Only ${vocabularyWords.length} vocabulary words extracted (expected 8-12)',
+        );
+      } else {
+        Logger.success(
+          'Extracted ${vocabularyWords.length} vocabulary words from narrative',
+        );
+      }
+
+      // Update outline with vocabulary words
+      final updatedOutline = StoryOutline(
+        id: outline.id,
+        title: outline.title,
+        description: outline.description,
+        pages: outline.pages,
+        characters: outline.characters,
+        vocabularyWords: vocabularyWords,
+        artStyleInstruction: outline.artStyleInstruction,
+        colorPalette: outline.colorPalette,
+        visualSeed: outline.visualSeed,
+        createdAt: outline.createdAt,
+      );
+
       return StoryModel(
         id: 'story_${DateTime.now().millisecondsSinceEpoch}',
         title: outline.title,
@@ -710,7 +784,7 @@ pages:
         ready: false,
         priority: 2,
         createdAt: DateTime.now(),
-        outline: outline,
+        outline: updatedOutline,
       );
     } catch (e) {
       Logger.error('Failed to parse narrative response: $e');

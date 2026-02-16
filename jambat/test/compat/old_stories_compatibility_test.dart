@@ -59,6 +59,7 @@ void main() {
           artStyleInstruction: 'Style',
           colorPalette: 'Colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -121,6 +122,7 @@ void main() {
           artStyleInstruction: 'Watercolor',
           colorPalette: 'Blue and green',
           visualSeed: 12345,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 

@@ -35,6 +35,7 @@ void main() {
           artStyleInstruction: 'Watercolor',
           colorPalette: 'Blue and green',
           visualSeed: 12345,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -74,6 +75,7 @@ void main() {
           artStyleInstruction: 'Style',
           colorPalette: 'Colors',
           visualSeed: 999,
+          vocabularyWords: [],
           createdAt: DateTime(2024, 2, 14, 10, 30),
         );
 
@@ -300,6 +302,7 @@ void main() {
           artStyleInstruction: 'Watercolor children\'s book style',
           colorPalette: 'Warm browns, sky blue, forest green',
           visualSeed: 12345,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -343,6 +346,7 @@ void main() {
           artStyleInstruction: 'Style',
           colorPalette: 'Colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -372,6 +376,7 @@ void main() {
           artStyleInstruction: 'Style',
           colorPalette: 'Colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -395,6 +400,7 @@ void main() {
           artStyleInstruction: 'Style',
           colorPalette: 'Colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 

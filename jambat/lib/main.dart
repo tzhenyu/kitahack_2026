@@ -15,9 +15,12 @@ import 'repositories/config_repository.dart';
 import 'repositories/firestore_config_repository.dart';
 import 'repositories/story_repository.dart';
 import 'repositories/firestore_story_repository.dart';
+import 'repositories/vocabulary_repository.dart';
+import 'repositories/firestore_vocabulary_repository.dart';
 import 'view_models/login_view_model.dart';
 import 'view_models/settings_view_model.dart';
 import 'view_models/storybook_view_model.dart';
+import 'view_models/vocabulary_game_view_model.dart';
 import 'screens/login_screen.dart';
 import 'screens/pin_screen.dart';
 import 'screens/pin_setup_screen.dart';
@@ -27,10 +30,13 @@ import 'screens/onboarding_screen.dart';
 import 'screens/child_select.dart';
 import 'screens/detach_screen.dart';
 import 'screens/storybook_screen.dart';
+import 'screens/vocabulary_game_screen.dart';
 import 'services/logger_service.dart';
 import 'services/gemini_service.dart';
 import 'services/firestore_service.dart';
 import 'services/storage_service.dart';
+import 'services/text_to_speech_service.dart';
+import 'services/vocabulary_difficulty_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -126,6 +132,8 @@ Future<void> main() async {
           ),
         ),
         Provider<StorageService>(create: (_) => StorageService()),
+        Provider<TextToSpeechService>(create: (_) => TextToSpeechService()),
+
         // Repositories
         Provider<AuthRepository>(create: (_) => FirebaseAuthRepository()),
         Provider<ConfigRepository>(create: (_) => FirestoreConfigRepository()),
@@ -137,6 +145,17 @@ Future<void> main() async {
             firestore: FirebaseFirestore.instance,
           ),
         ),
+        Provider<VocabularyRepository>(
+          create: (_) => FirestoreVocabularyRepository(),
+        ),
+
+        // Domain Services
+        Provider<VocabularyDifficultyService>(
+          create: (context) => VocabularyDifficultyService(
+            vocabularyRepository: context.read<VocabularyRepository>(),
+          ),
+        ),
+
         // ViewModels
         ChangeNotifierProvider<LoginViewModel>(
           create: (context) => LoginViewModel(
@@ -153,6 +172,12 @@ Future<void> main() async {
         ChangeNotifierProvider<StoryViewModel>(
           create: (context) =>
               StoryViewModel(repository: context.read<StoryRepository>()),
+        ),
+        ChangeNotifierProvider<VocabularyGameViewModel>(
+          create: (context) => VocabularyGameViewModel(
+            vocabularyRepository: context.read<VocabularyRepository>(),
+            storyRepository: context.read<StoryRepository>(),
+          ),
         ),
       ],
       child: const MyApp(),
@@ -199,6 +224,29 @@ class MyApp extends StatelessWidget {
             );
           }
         }
+
+        if (settings.name?.startsWith('/vocabulary_game') == true) {
+          final uri = Uri.parse(settings.name!);
+          final parentUid = uri.queryParameters['parentUid'] ?? '';
+          final childId = uri.queryParameters['childId'] ?? '';
+          final sessionId = uri.queryParameters['sessionId'] ?? '';
+          final difficultyStr = uri.queryParameters['difficulty'] ?? '2';
+          final difficulty = int.tryParse(difficultyStr) ?? 2;
+
+          if (parentUid.isNotEmpty &&
+              childId.isNotEmpty &&
+              sessionId.isNotEmpty) {
+            return MaterialPageRoute(
+              builder: (context) => VocabularyGameScreen(
+                parentUid: parentUid,
+                childId: childId,
+                sessionId: sessionId,
+                initialDifficultyLevel: difficulty,
+              ),
+            );
+          }
+        }
+
         return null;
       },
     );

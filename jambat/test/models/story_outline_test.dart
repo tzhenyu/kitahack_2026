@@ -59,6 +59,7 @@ void main() {
           artStyleInstruction: 'watercolor children\'s book',
           colorPalette: 'warm browns, sky blue, forest green',
           visualSeed: 12345,
+          vocabularyWords: [],
           createdAt: DateTime(2024, 1, 15),
         );
 
@@ -90,6 +91,7 @@ void main() {
             artStyleInstruction: 'style',
             colorPalette: 'colors',
             visualSeed: 0,
+            vocabularyWords: [],
             createdAt: DateTime.now(),
           );
 
@@ -110,6 +112,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -131,6 +134,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -157,6 +161,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -190,6 +195,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -217,6 +223,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -239,6 +246,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -270,6 +278,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -290,6 +299,7 @@ void main() {
           artStyleInstruction: 'watercolor style',
           colorPalette: 'blues and greens',
           visualSeed: 54321,
+          vocabularyWords: [],
           createdAt: DateTime(2024, 1, 15, 10, 30),
         );
 
@@ -316,6 +326,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -340,6 +351,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -364,6 +376,7 @@ void main() {
           artStyleInstruction: 'watercolor style',
           colorPalette: 'blues and greens',
           visualSeed: 54321,
+          vocabularyWords: [],
           createdAt: createdAt,
         );
 
@@ -445,6 +458,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -467,6 +481,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -495,6 +510,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -514,6 +530,7 @@ void main() {
           artStyleInstruction: 'watercolor (high quality) & detailed',
           colorPalette: 'blue & gold, green & orange',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -548,6 +565,7 @@ void main() {
           artStyleInstruction: '水彩風',
           colorPalette: '青と緑',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -578,6 +596,7 @@ void main() {
           artStyleInstruction: 'Detailed art instruction' * 2,
           colorPalette: 'Complex color palette' * 2,
           visualSeed: 999999,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -663,6 +682,7 @@ void main() {
           colorPalette:
               'warm browns and tans, sky blue, forest green, golden yellow, sunset oranges, magical purples and silvers',
           visualSeed: 12345,
+          vocabularyWords: [],
           createdAt: DateTime(2024, 1, 15),
         );
 
@@ -691,6 +711,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -715,6 +736,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 

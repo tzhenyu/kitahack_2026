@@ -55,6 +55,7 @@ void main() {
           artStyleInstruction: 'watercolor children\'s book',
           colorPalette: 'warm colors, blues, greens',
           visualSeed: 12345,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -119,6 +120,7 @@ void main() {
           artStyleInstruction: 'consistent illustration style',
           colorPalette: 'warm and magical colors',
           visualSeed: 54321,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -194,6 +196,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -248,6 +251,7 @@ void main() {
             artStyleInstruction: 'watercolor style',
             colorPalette: 'warm colors',
             visualSeed: 12345,
+            vocabularyWords: [],
             createdAt: DateTime.now(),
           );
 
@@ -297,6 +301,7 @@ void main() {
           artStyleInstruction: 'watercolor style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -350,6 +355,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
@@ -393,6 +399,7 @@ void main() {
           artStyleInstruction: 'style',
           colorPalette: 'colors',
           visualSeed: 0,
+          vocabularyWords: [],
           createdAt: DateTime.now(),
         );
 
