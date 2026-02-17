@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
 import '../services/auth_service.dart';
+import '../services/preference_service.dart';
 import '../view_models/settings_view_model.dart';
+import '../view_models/storybook_view_model.dart';
 
 class ChildHome extends StatefulWidget {
   const ChildHome({super.key});
@@ -31,6 +33,134 @@ class _ChildHomeState extends State<ChildHome> {
   Future<void> _persistChildMode() async {
     final viewModel = context.read<SettingsViewModel>();
     await viewModel.switchToChildMode();
+  }
+
+  Future<void> _generateStory() async {
+    if (_childId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a child first')),
+      );
+      return;
+    }
+
+    // Show loading dialog
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Generating Story'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(width: 50, height: 50, child: CircularProgressIndicator()),
+            SizedBox(height: 16),
+            Text('Creating your personalized story...'),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      // Load mock preferences
+      final prefs = await PreferenceService.loadMockPreferences();
+      if (prefs == null) {
+        if (mounted) Navigator.pop(context);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Failed to load preferences')),
+          );
+        }
+        return;
+      }
+
+      // Generate story via ViewModel
+      if (mounted) {
+        final viewModel = context.read<StoryViewModel>();
+        final parentUid = _auth.currentUser?.uid;
+
+        if (parentUid == null) {
+          if (mounted) Navigator.pop(context);
+          if (mounted) {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
+          }
+          return;
+        }
+
+        await viewModel.generateNewStory(
+          parentUid,
+          _childId!,
+          prefs,
+          contextTag: 'test',
+        );
+
+        if (mounted) {
+          Navigator.pop(context); // Close loading dialog
+
+          // Check if story was generated successfully
+          if (viewModel.currentStory != null) {
+            final storyTitle = viewModel.currentStory!.title;
+            final storyId = viewModel.currentStory!.id;
+
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Story "$storyTitle" generated! Loading...'),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+
+            // Refresh sessions list to show the new story
+            await _loadSessions();
+
+            // Navigate to storybook with generated story ID
+            if (mounted) {
+              Navigator.pushNamed(
+                context,
+                '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$storyId',
+              );
+            }
+          } else {
+            // Story generation failed - abandon and show error
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Story generation failed. The server is busy. Please try again later.',
+                  ),
+                  duration: Duration(seconds: 3),
+                ),
+              );
+            }
+          }
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context); // Close loading dialog
+
+        // Determine error message based on error type
+        String errorMessage = 'Error generating story: $e';
+        if (e.toString().contains('503') ||
+            e.toString().contains('UNAVAILABLE') ||
+            e.toString().contains('high demand')) {
+          errorMessage =
+              'The AI service is currently busy. Please try again in a few moments.';
+        } else if (e.toString().contains('network') ||
+            e.toString().contains('socket')) {
+          errorMessage =
+              'Network error. Please check your connection and try again.';
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _loadSessions() async {
@@ -97,14 +227,53 @@ class _ChildHomeState extends State<ChildHome> {
                           itemCount: _sessions.length,
                           itemBuilder: (context, i) {
                             final s = _sessions[i];
-                            return ListTile(
-                              title: Text(
-                                s['venue_type'] as String? ?? 'Session',
+                            final sessionId =
+                                s['id'] as String? ?? 'session_$i';
+                            final title =
+                                s['title'] as String? ??
+                                s['venue_type'] as String? ??
+                                'Session';
+
+                            return Card(
+                              margin: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
                               ),
-                              subtitle: Text(s['status'] as String? ?? ''),
+                              child: ListTile(
+                                title: Text(title),
+                                subtitle: Text(
+                                  s['description'] as String? ??
+                                      s['status'] as String? ??
+                                      '',
+                                ),
+                                trailing: const Icon(Icons.arrow_forward),
+                                onTap: () {
+                                  final parentUid = _auth.currentUser?.uid;
+                                  if (parentUid == null) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text('Not authenticated'),
+                                      ),
+                                    );
+                                    return;
+                                  }
+                                  Navigator.pushNamed(
+                                    context,
+                                    '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$sessionId',
+                                  );
+                                },
+                              ),
                             );
                           },
                         ))),
+      floatingActionButton: _childId != null
+          ? FloatingActionButton.extended(
+              onPressed: _generateStory,
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Generate Story'),
+              tooltip: 'Generate a new story with AI',
+            )
+          : null,
     );
   }
 }

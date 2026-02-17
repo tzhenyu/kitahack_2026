@@ -445,3 +445,1391 @@ It also makes it straightforward and low risk to add new logic and new UI.
 Fakes aren't concerned with the inner workings of any given method as much
 as they're concerned with inputs and outputs. If you have this in mind while writing application code,
 you're forced to write modular, lightweight functions and classes with well defined inputs and outputs.
+
+---
+
+## Jambat Project Guidelines
+
+This section contains project-specific conventions for the **Jambat EduTech app** - an AI-powered interactive storybook platform for parent-child interaction.
+
+### Project Purpose
+
+**Jambat** addresses the "iPad kid" problem by providing:
+- **Engineered non-overstimulating content** (controlled colors, sounds, pacing)
+- **Interactive learning** (active vs. passive engagement)
+- **Localized, personalized content** based on parent preferences and location
+- **Parent-child interaction tools** with soft-lock features and conversation prompts
+
+### Architecture Overview
+
+Jambat uses **MVVM + Repository Pattern** with strict layer separation following Flutter best practices:
+
+```
+lib/
+├── models/          # Immutable data classes with fromMap/toMap
+├── repositories/    # Abstract interfaces + Firestore implementations  
+├── services/        # External API wrappers (Firebase, Gemini AI)
+├── view_models/     # ChangeNotifier state management
+├── screens/         # StatelessWidget pages using Consumer<T>
+└── widgets/         # Reusable UI components
+```
+
+### Core Innovation: AI Content Pipeline
+
+The app's **primary value** is **outline-first parallel story generation**:
+
+```
+INPUT: Child preferences + optional context (location, time, etc.)
+    ↓
+PHASE 1: Generate Story Outline (8-12s)
+    - Character consistency framework via CharacterDescription
+    - 5-8 page structure with StoryOutline
+    ↓
+PHASE 2: Parallel Generation (35-45s)
+    ├─ Narrative text generation (8-12s)
+    ├─ Image Batch 1 w/ API key 1 (20-30s, concurrent)
+    ├─ Image Batch 2 w/ API key 2 (20-30s, concurrent)  
+    └─ Audio narration (3-page batches, max 3 concurrent, 5-8s per batch)
+    ↓
+PHASE 3: Finalize & Store in Firestore (2-5s)
+    ↓  
+OUTPUT: Complete interactive story (45-62s total)
+```
+
+**Performance Achievement**: **2.7x-3.0x speedup** over sequential generation (from ~130s to 45-62s). Audio parallelization reduced PHASE 2 from 38-52s to 35-45s.
+
+### Layer Conventions & Recent Implementations
+
+#### Models (`lib/models/`)
+- File: `snake_case.dart` → Class: `UpperCamelCase`
+- All fields `final` (immutable)
+- Factory: `fromMap(Map<String, dynamic> map, String id)` for Firestore deserialization
+- Method: `toMap()` for serialization
+- **Recent Addition**: `WordTiming` model for synchronized audio highlighting
+
+```dart
+class ModelName {
+  final String id;
+  final String field;
+  
+  ModelName({required this.id, required this.field});
+  
+  factory ModelName.fromMap(Map<String, dynamic> map, String id) => ModelName(
+    id: id,
+    field: map['field'] as String? ?? '',
+  );
+  
+  Map<String, dynamic> toMap() => {'field': field};
+}
+```
+
+**Key Models**:
+- `StoryModel`: Complete story with pages, outline, session metadata
+- `StoryOutline`: AI generation template for character/style consistency  
+- `WordTiming`: Audio synchronization for word-level highlighting
+- `ChildProfile`: User preferences for content personalization
+- `AppConfig`: User settings, mode switching, PIN authentication
+
+#### Repositories (`lib/repositories/`)
+- **Abstract interface**: `*_repository.dart` (e.g., `auth_repository.dart`)
+- **Implementation**: `firestore_*_repository.dart` or `firebase_*_repository.dart`
+- Dependencies injected via constructor
+- Methods return `Future<T?>` for error handling
+- **Critical**: Repository sanitization methods must preserve all model fields
+
+```dart
+// Abstract interface
+abstract class ExampleRepository {
+  Future<Model?> fetch(String id);
+  Future<void> save(Model model);
+}
+
+// Implementation
+class FirestoreExampleRepository implements ExampleRepository {
+  final FirestoreService _firestoreService;
+  FirestoreExampleRepository({required FirestoreService firestoreService})
+      : _firestoreService = firestoreService;
+  
+  @override
+  Future<Model?> fetch(String id) async { ... }
+}
+```
+
+**Core Repository**: `FirestoreStoryRepository` (~650 lines) contains the **entire AI content pipeline**:
+- 3-phase story generation with parallel processing
+- Multi-API key optimization for image generation
+- Firestore caching with proper serialization
+- **Recent Fix**: Word timing preservation in sanitization methods
+
+#### Services (`lib/services/`)
+- Thin wrappers around external SDKs (Firebase Auth, Gemini, Storage)
+- Private SDK instances: `final FirebaseAuth _auth = FirebaseAuth.instance;`
+- Use `Logger.info()` / `Logger.error()` for debugging
+- **Recent Addition**: `WordTimingService` for audio synchronization
+
+**Key Services**:
+- `GeminiService`: **AI orchestration** (~1265 lines) using Gemini 2.5 Flash Lite + Imagen 3
+  - **YAML-Based Generation** (Phase 5): Switched from JSON structured output to YAML plain text format
+    - Eliminates Unicode escaping issues with non-Latin scripts (Malay, Arabic, etc.)
+    - Supports literal block scalars (`|`) for quote-safe narrative text
+    - 3-phase multi-pattern YAML extraction with fallback strategies
+  - **Helper Methods**: `_extractYamlFromResponse()`, `_convertYamlToDart()`, `_parseYamlToMap()`
+  - **Recent Update**: Parallel audio generation with max 3 concurrent requests per batch
+  - Exponential backoff retry logic (1s, 2s, 4s) for rate limit handling (~429 errors)
+  - **Dependency**: `yaml: ^3.1.0` for pure Dart YAML parsing
+- `AuthService`: Google OAuth + Firebase Auth integration
+- `StorageService`: Firebase Storage for generated images and audio files
+- `WordTimingService`: Calculate word timings and find highlighted words during audio playback
+
+#### ViewModels (`lib/view_models/`)
+- Extend `ChangeNotifier`
+- Private state with public getters: `bool _isLoading; bool get isLoading => _isLoading;`
+- Pattern: `_setLoading(bool)` + `notifyListeners()`
+- Repositories injected via constructor
+- Methods return `Future<bool>` for success/failure
+- **Recent Enhancement**: Audio position tracking for word highlighting
+
+```dart
+class ExampleViewModel extends ChangeNotifier {
+  final ExampleRepository _repository;
+  bool _isLoading = false;
+  bool get isLoading => _isLoading;
+  String? _errorMessage;
+  String? get errorMessage => _errorMessage;
+  
+  ExampleViewModel({required ExampleRepository repository}) : _repository = repository;
+  
+  void _setLoading(bool value) {
+    _isLoading = value;
+    notifyListeners();
+  }
+  
+  Future<bool> doSomething() async {
+    _setLoading(true);
+    try {
+      await _repository.fetch('id');
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString();
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+```
+```
+
+**Key ViewModels**:
+- `StorybookViewModel`: **Gaming state** (~350 lines) with audio playback, word highlighting, page navigation
+- `LoginViewModel`: Auth flow with mode detection (parent/child routes)
+- `SettingsViewModel`: PIN management and mode switching
+
+#### Screens (`lib/screens/`)
+- File: `*_screen.dart`, Class: `*Screen`
+- Use `Consumer<ViewModel>` for reactive UI updates
+- Use `context.read<ViewModel>()` for one-off actions
+- Minimal logic—delegate to ViewModel
+- **Recent Enhancement**: Word highlighting UI in storybook
+
+**Core Screens**:
+- `StorybookScreen`: **Gaming Module UI** (~400 lines) with page-swipe reader, progress indicators, audio controls
+- `LoginScreen`: Google Sign-In authentication
+- `OnboardingScreen`: **Chatbot Module placeholder** (needs conversational UI)
+- `ParentHome`/`ChildHome`: Mode-specific dashboards
+
+### Dependency Injection (`main.dart`)
+
+Uses `provider` package with `MultiProvider` in **strict order**:
+
+```dart
+MultiProvider(
+  providers: [
+    // 1. Services (stateless)
+    Provider<GenerativeAIService>(create: (_) => GenerativeAIService(apiKey: key)),
+    Provider<AuthService>(create: (_) => AuthService()),
+    Provider<StorageService>(create: (_) => StorageService()),
+    Provider<WordTimingService>(create: (_) => WordTimingService()), // Recent addition
+    
+    // 2. Repositories (register as abstract type)
+    Provider<AuthRepository>(
+      create: (ctx) => FirebaseAuthRepository(authService: ctx.read<AuthService>()),
+    ),
+    Provider<StoryRepository>(
+      create: (ctx) => FirestoreStoryRepository(
+        genaiService: ctx.read<GenerativeAIService>(),
+        storageService: ctx.read<StorageService>(),
+        wordTimingService: ctx.read<WordTimingService>(), // Recent addition
+      ),
+    ),
+    
+    // 3. ViewModels (ChangeNotifierProvider)
+    ChangeNotifierProvider<LoginViewModel>(
+      create: (ctx) => LoginViewModel(repository: ctx.read<AuthRepository>()),
+    ),
+    ChangeNotifierProvider<StorybookViewModel>(
+      create: (ctx) => StorybookViewModel(
+        repository: ctx.read<StoryRepository>(),
+        wordTimingService: ctx.read<WordTimingService>(), // Recent addition
+      ),
+    ),
+  ],
+)
+```
+
+### Audio Auto-Advance Implementation
+
+**Purpose**: Automatically advance to the next page when current page's audio completes, creating seamless story experience without requiring manual pagination.
+
+**Files Modified**:
+- [lib/view_models/storybook_view_model.dart](lib/view_models/storybook_view_model.dart)
+- [lib/screens/storybook_screen.dart](lib/screens/storybook_screen.dart)
+
+**Key Features**:
+
+#### 1. **Auto-Advance State Tracking** ([storybook_view_model.dart lines 24-26](lib/view_models/storybook_view_model.dart#L24-L26))
+
+```dart
+bool _autoAdvanceEnabled = true;        // Enabled by default, disabled on manual pause
+bool _isAutoAdvancing = false;          // Guard against double-triggers
+Function(int pageIndex)? _onPageChangeRequested; // Callback for PageView sync
+```
+
+#### 2. **Audio Completion Handler** ([storybook_view_model.dart lines 109-118](lib/view_models/storybook_view_model.dart#L109-L118))
+
+When audio naturally completes (`ProcessingState.completed`):
+- ✅ **If auto-advance enabled + has next page**: Trigger `_autoAdvanceToNextPage()`
+- ❌ **Otherwise**: Call `pauseAudio()` (end of story or manual pause)
+
+```dart
+_audioPlayer.playerStateStream.listen((state) {
+  if (state.processingState == ProcessingState.completed) {
+    Logger.info('Audio playback completed');
+    if (_autoAdvanceEnabled && !_isAutoAdvancing && hasNextPage) {
+      _autoAdvanceToNextPage();
+    } else {
+      pauseAudio();
+    }
+  }
+});
+```
+
+#### 3. **Manual Pause Disables Auto-Advance** ([storybook_view_model.dart lines 264-274](lib/view_models/storybook_view_model.dart#L264-L274))
+
+```dart
+Future<void> pauseAudio() async {
+  _isPlaying = false;
+  _autoAdvanceEnabled = false; // ← CRITICAL: Disable auto-advance
+  _highlightedWordIndex = null;
+  notifyListeners();
+  await _audioPlayer.pause();
+  Logger.info('Audio playback paused - auto-advance disabled');
+}
+```
+
+#### 4. **Resume Re-Enables Auto-Advance** ([storybook_view_model.dart lines 244-257](lib/view_models/storybook_view_model.dart#L244-L257))
+
+```dart
+Future<void> playAudio() async {
+  // ...
+  _isPlaying = true;
+  _autoAdvanceEnabled = true; // ← CRITICAL: Re-enable on resume
+  _clearError();
+  notifyListeners();
+  // Load and play audio...
+  Logger.info('Audio playback started - auto-advance enabled');
+}
+```
+
+#### 5. **Auto-Advance Logic** ([storybook_view_model.dart lines 287-336](lib/view_models/storybook_view_model.dart#L287-L336))
+
+```dart
+Future<void> _autoAdvanceToNextPage() async {
+  if (_isAutoAdvancing) return; // Guard against race conditions
+  
+  _isAutoAdvancing = true;
+  try {
+    int nextPageIndex = _currentPageIndex + 1;
+    
+    // Skip pages without audio URLs
+    while (nextPageIndex < totalPages &&
+        (_currentStory?.pages[nextPageIndex].audioUrl == null ||
+            _currentStory!.pages[nextPageIndex].audioUrl!.isEmpty)) {
+      Logger.info('Skipping page ${nextPageIndex + 1} (no audio)');
+      nextPageIndex++;
+    }
+    
+    // Advance to page with audio
+    if (nextPageIndex < totalPages) {
+      _currentPageIndex = nextPageIndex;
+      _highlightedWordIndex = null;
+      _onPageChangeRequested?.call(nextPageIndex); // ← PageView sync
+      notifyListeners();
+      await playAudio(); // Load audio on new page
+    } else {
+      // Last page reached, stop
+      Logger.info('No more pages - stopping auto-advance');
+      await pauseAudio();
+    }
+  } catch (e) {
+    Logger.error('Auto-advance failed: $e');
+    _setError('Failed to advance: $e');
+  } finally {
+    _isAutoAdvancing = false;
+  }
+}
+```
+
+#### 6. **PageView Synchronization** ([storybook_screen.dart lines 34-46](lib/screens/storybook_screen.dart#L34-L46))
+
+Register callback in `_loadStory()` to sync PageView when ViewModel advances:
+
+```dart
+void _loadStory() {
+  final viewModel = context.read<StoryViewModel>();
+  
+  // Register PageView sync callback
+  viewModel.setPageChangeCallback((pageIndex) {
+    if (_pageController.hasClients) {
+      _pageController.animateToPage(
+        pageIndex,
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+      );
+    }
+  });
+  
+  viewModel.loadStory(widget.parentUid, widget.childId, widget.sessionId);
+}
+```
+
+**Behavior Matrix**:
+
+| Event | Auto-Advance Enabled | Enabled After | Action |
+|-------|---------------------|---|--------|
+| Audio completes naturally | `true` | `true` | Advance to next page, play audio |
+| Audio completes naturally | `false` | `false` | Pause (user manually paused earlier) |
+| User taps Pause mid-playback | N/A | `false` | Set `_autoAdvanceEnabled = false`, pause audio |
+| User taps Play after pause | N/A | `true` | Set `_autoAdvanceEnabled = true`, resume audio |
+| Page has no audio | N/A | N/A | Skip page, find next page with audio |
+| Last page audio completes | N/A | N/A | Pause (no next page to advance to) |
+| Manual page nav (buttons/swiping) | N/A | N/A | Works independently, auto-advance logic unaffected |
+
+**Error Handling**:
+- ✅ Pages without audio don't crash—user must manually navigate those
+- ✅ If `playAudio()` fails on next page, error logged, user can retry
+- ✅ Guard flag `_isAutoAdvancing` prevents race conditions
+- ✅ All failures caught, logged, UI given clear error message
+
+**Logging** (for debugging):
+```
+[INFO] Audio playback completed
+[INFO] Auto-advance status: enabled=true, inProgress=false, hasNext=true, currentPage=1, totalPages=8
+[INFO] Starting auto-advance from page 1
+[INFO] Auto-advancing to page 2 (audio available)
+[INFO] Playing audio on new page 2
+[INFO] Audio playback started - auto-advance enabled
+```
+
+### Module Status & Implementation
+
+| Module | Status | Key Files | Notes |
+|--------|--------|-----------|--------|
+| **Login** | ✅ Complete | `screens/login_screen.dart`, `view_models/login_view_model.dart` | Google Auth + PIN mode switching |
+| **Gaming (Storybook)** | ✅ Complete | `screens/storybook_screen.dart`, `widgets/story_page_widget.dart` | **68 passing tests**, word highlighting system, **audio auto-advance** |
+| **Audio Auto-Advance** | ✅ Complete | `view_models/storybook_view_model.dart`, `screens/storybook_screen.dart` | Auto-advances to next page when audio completes. Skips pages without audio. User pause disables auto-advance; resume re-enables it. |
+| **Vocabulary Game** | ✅ **Complete** | `screens/vocabulary_game_screen.dart`, `view_models/vocabulary_game_view_model.dart`, `widgets/drop_zone_widget.dart`, `repositories/vocabulary_repository.dart` | **Fully functional drag-and-drop word assembly game**. Launches after story completion. Features: difficulty progression (30s/20s/10s timers), retry system (15s), TTS pronunciation, horizontal scrolling drop zones, auto-advance with 2s achievement screen, double-pop navigation, Firestore metrics logging. **Critical patterns**: State reset on load (_isGameComplete flag), parentUid parameter fix, addPostFrameCallback loading pattern. |
+| **Content Manager** | ✅ Complete | `repositories/firestore_story_repository.dart` | **Full AI pipeline**, buffer management, parallel processing |
+| **Word Timing System** | ✅ **Recent** | `models/word_timing.dart`, `services/word_timing_service.dart` | **Audio synchronization** for text highlighting during playback |
+
+| **Audio Parallelization** | ✅ **Recent** | `services/gemini_service.dart` (_generateAudioWithRetry) | **Max 3 concurrent audio batches**, exponential backoff retry (1s, 2s, 4s), **graceful partial failures** (some pages can skip audio) |
+| **Optional Audio Generation** | ✅ **New** | `models/preferences.dart`, `repositories/firestore_story_repository.dart` | **Audio is now optional** via `GamePreferences.enableAudio` flag (default: `false`). Reduces generation time from 45-62s to 30-40s. See [AUDIO_CONFIGURATION.md](../AUDIO_CONFIGURATION.md) for details. |
+| **YAML Content Generation** | ✅ **Phase 5** | `services/gemini_service.dart`, `test/yaml_parsing_test.dart` | **JSON→YAML switch**, literal block scalars, 4-pattern extraction, full Unicode support, **76+ tests passing** |
+| **Error Handling** | ✅ **Recent** | `repositories/firestore_story_repository.dart`, `view_models/storybook_view_model.dart` | **Graceful degradation**: Audio failures don't abort story. Only complete generation failure (null narrative/images) aborts. |
+| **AI Summary** | ✅ **COMPLETE** | `lib/repositories/firestore_game_summary_repository.dart`, `lib/models/{game_summary, metrics_snapshot, summary_content}.dart`, `lib/view_models/game_summary_view_model.dart`, `lib/screens/game_summary_screen.dart` | **On-demand AI analysis** of vocabulary metrics. 4-step pipeline: fetch→aggregate→AI generate→save. Parent insights in child's native language. 3-section response (narrative, stats, recommendations). **33/33 tests passing**. **All bugs fixed**: Firestore Timestamp conversion, parentUid parameter propagation, BuildContext safety patterns. |
+| **Chatbot** | 🚧 Placeholder | `screens/onboarding_screen.dart` | Basic form only; needs conversational UI + Firestore integration |
+| **Location** | ❌ Future | Dependencies commented out | Needs `LocationService` + Google Places integration |
+| **Interaction** | ❌ Future | TBD | Conversation prompts + DND timer |
+
+### Data Flow & Architecture
+
+```
+Parent Preferences → Content Generation → Firestore Buffer
+                                              ↓
+Child Session ← Gaming Module ← Content Manager reads buffer
+      ↓                              ↓
+  Story Complete → Vocabulary Game → Vocab Session Logs
+      ↓                 ↓                    ↓
+  Game Logs → Summary Module  Word Highlighting (Audio Sync)
+      ↓
+Parent Dashboard
+```
+
+### Performance Benchmarks
+
+- **Story Generation (with audio)**: 45-62 seconds ✅
+- **Story Generation (without audio)**: 30-40 seconds ✅ **~40% faster**
+- **Parallel Processing**: 2.7x-3.0x speedup over sequential (from ~130s to 45-62s)
+- **Audio Phase**: Reduced from 15-25s (sequential) to 5-8s (3-way parallel batches)
+- **Audio Configuration**: Controlled via `GamePreferences.enableAudio` (default: `false`)
+- **Test Coverage**: 93+ tests passing, 88% coverage
+- **Word Timing Accuracy**: Proportional distribution with millisecond precision
+- **Vocabulary Game**: 3-5 words per session, difficulty auto-adjusts, metrics logged to Firestore
+
+### Build & Development Commands
+
+**Local Development Setup**:
+```bash
+cd jambat/
+
+# Install dependencies
+flutter pub get
+
+# Start Firebase emulators (RECOMMENDED for development)
+firebase emulators:start --import=emulator_data
+
+# Run app with API keys
+flutter run --dart-define=GEMINI_API_KEY=your_key \
+           --dart-define=IMAGEN_API_KEY_1=your_img_key1 \
+           --dart-define=IMAGEN_API_KEY_2=your_img_key2
+```
+
+**Testing & Quality**:
+```bash
+# Run all tests (68 tests)
+flutter test
+
+# Run specific test suites
+flutter test test/models/word_timing_test.dart
+flutter test test/performance/generation_benchmark_test.dart
+flutter test test/integration/story_generation_test.dart
+
+# Format code (ALWAYS before commits)
+dart format lib/ test/
+
+# Analyze code
+flutter analyze
+
+# Check test coverage
+flutter test --coverage
+genhtml coverage/lcov.info -o coverage/html
+```
+
+### Vocabulary Game Implementation
+
+**Purpose**: Interactive drag-and-drop word assembly game using vocabulary words extracted from the story by Gemini AI.
+
+**Key Files**:
+- `lib/screens/vocabulary_game_screen.dart`: Main game UI with PageView for word progression
+- `lib/view_models/vocabulary_game_view_model.dart`: Game state, timer, difficulty progression, metrics
+- `lib/widgets/drop_zone_widget.dart`: Horizontal scrolling drop zones for letter placement
+- `lib/widgets/letter_box_widget.dart`: Draggable letter tiles
+- `lib/widgets/vocab_success_widget.dart`: Word definition overlay after correct answer
+- `lib/widgets/vocab_failure_widget.dart`: Retry/skip overlay on timer expiration
+- `lib/repositories/vocabulary_repository.dart`: Firestore metrics persistence
+
+**Game Flow**:
+1. **Launch from Story**: After finishing story, "Finish Story" button checks for vocabulary words
+2. **Word Selection**: Randomly selects 3-5 words from 8-12 AI-generated vocabulary words
+3. **Game Loop**: For each word:
+   - Show definition hint and letter count
+   - Start countdown timer (30s easy / 20s medium / 10s hard)
+   - Player drags letters into drop zone slots
+   - Submit answer when all slots filled
+   - On success: Show definition for 3s, auto-advance to next word
+   - On failure/timeout: Show retry option (15s) or skip
+   - Track metrics: time taken, retry count, difficulty level
+4. **Difficulty Progression**: After 2 consecutive successes, increase difficulty (timer decreases)
+5. **Completion**: Save metrics to Firestore, navigate back to child home
+
+**Navigation Pattern** (Critical for async navigation):
+```dart
+// CORRECT: Capture Navigator before async operations
+final navigator = Navigator.of(context);
+await someAsyncOperation();
+navigator.pushNamed('/route?param=value'); // Use query params, not arguments
+
+// WRONG: Context becomes deactivated during async
+await someAsyncOperation();
+Navigator.pushNamed(context, '/route'); // Error: deactivated widget ancestor
+```
+
+**Loading Pattern** (Prevent setState during build):
+```dart
+@override
+void initState() {
+  super.initState();
+  // Defer loading until after first frame
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    _loadGame();
+  });
+}
+```
+
+**Layout Pattern** (Handle variable-length content):
+```dart
+// Use SingleChildScrollView for horizontal overflow
+SingleChildScrollView(
+  scrollDirection: Axis.horizontal,
+  child: Row(
+    children: List.generate(wordLength, (i) => buildSlot(i)),
+  ),
+)
+```
+
+**Completion Guard** (Prevent premature finish state):
+```dart
+// Check totalWords > 0 to ensure game loaded before showing completion
+if (viewModel.totalWords > 0 && viewModel.currentWordIndex >= viewModel.totalWords) {
+  return CompletionScreen();
+}
+```
+
+### Vocabulary Game Debugging Lessons
+
+**Critical Bugs Fixed**:
+
+1. **State Reset Bug**: `_isGameComplete` flag not reset between games
+   - **Symptom**: Game immediately shows completion screen on second play
+   - **Fix**: Reset all game state in `loadVocabularyGame()`:
+   ```dart
+   _correctAnswers = 0;
+   _failedAttempts = 0;
+   _consecutiveSuccesses = 0;
+   _isGameComplete = false;
+   _wordsMetrics.clear();
+   ```
+
+2. **Firestore Path Bug**: Repository tried to extract parentUid from childId using `split('_')`
+   - **Symptom**: "Child document not found" error, metrics not saved
+   - **Fix**: Pass `parentUid` as separate parameter to `saveVocabSessionLog()`
+   ```dart
+   Future<void> saveVocabSessionLog({
+     required String parentUid, // ← Added parameter
+     required String childId,
+     // ...
+   });
+   ```
+
+3. **Navigation Context Bug**: Context deactivated during async operations
+   - **Symptom**: "Looking up deactivated widget's ancestor" error
+   - **Fix**: Capture Navigator before async:
+   ```dart
+   final navigator = Navigator.of(context);
+   await someAsyncOperation();
+   navigator.pushNamed('/route'); // Use captured reference
+   ```
+
+4. **Layout Overflow Bug**: Drop zones exceeded screen width for long words
+   - **Symptom**: RenderFlex overflow by 197+ pixels
+   - **Fix**: Wrap Row in SingleChildScrollView:
+   ```dart
+   SingleChildScrollView(
+     scrollDirection: Axis.horizontal,
+     child: Row(children: dropZones),
+   )
+   ```
+
+5. **Premature Completion Bug**: Game showed completion screen on load
+   - **Symptom**: `0 >= 0` evaluated to true before game started
+   - **Fix**: Use dedicated `_isGameComplete` flag instead of index comparison
+
+6. **Achievement Screen Flash**: Completion screen disappeared immediately
+   - **Symptom**: Screen visible for <100ms before navigation
+   - **Fix**: 2-second delay before double-pop:
+   ```dart
+   await Future.delayed(const Duration(seconds: 2));
+   Navigator.of(context)..pop()..pop(); // Close game + storybook
+   ```
+
+**Key Patterns**:
+- **State reset**: Always reset completion flags when loading new game
+- **Async navigation**: Capture Navigator before await, use query params in route strings
+- **Layout overflow**: Use scrollable containers for variable-length content
+- **Completion detection**: Use explicit boolean flags instead of index math
+- **Multi-screen exit**: Chain pop operations for nested navigation
+
+### AI Summary Implementation & Bug Fixes
+
+**Critical Bugs Fixed During Implementation**:
+
+1. **Firestore Timestamp Deserialization Error**
+   - **Symptom**: "type 'Timestamp' is not a subtype of type 'DateTime?' in type cast"
+   - **Root Cause**: `GameSummary.fromMap()` and `MetricsSnapshot.fromMap()` attempted direct casts of Firestore `Timestamp` objects to Dart `DateTime`
+   - **Why It Failed**: Firestore stores timestamps as special Timestamp objects with seconds + nanoseconds; require `.toDate()` conversion
+   - **Solution**: Added helper methods with proper type checking:
+   ```dart
+   static DateTime _parseGeneratedAt(dynamic value) {
+     if (value == null) return DateTime.now();
+     if (value is Timestamp) return value.toDate();  // ← KEY: Convert Timestamp
+     if (value is DateTime) return value;
+     return DateTime.now();
+   }
+   ```
+   - **Files Modified**: `models/game_summary.dart`, `models/metrics_snapshot.dart`
+   - **Lesson**: Always handle Firestore Timestamp conversion when deserializing DateTime fields
+
+2. **Repository Parameter Propagation Bug**
+   - **Symptom**: "Fetching 0 vocabulary game logs" when loading summaries
+   - **Root Cause**: `getRecentVocabGameLogs()` attempted `childId.split('_')[0]` to extract parentUid
+   - **Why It Failed**: childId is pure Firestore document ID (e.g., `QXplHislD51hEh5aikPP`), not a composite key with underscore
+   - **Impact**: Firestore queries used incorrect path, returned 0 results
+   - **Solution**: Added `parentUid` as explicit parameter to method signature across 3+ files
+   ```dart
+   // BEFORE (broken)
+   Future<List<Map<String, dynamic>>?> getRecentVocabGameLogs(String childId, int limit);
+   
+   // AFTER (fixed)
+   Future<List<Map<String, dynamic>>?> getRecentVocabGameLogs(String parentUid, String childId, int limit);
+   ```
+   - **Files Modified**: 
+     - `lib/repositories/vocabulary_repository.dart` (3 method signatures)
+     - `lib/repositories/firestore_vocabulary_repository.dart` (implementation + Firestore path)
+     - `lib/repositories/firestore_game_summary_repository.dart` (call site in step 1)
+     - `lib/services/vocabulary_difficulty_service.dart` (2 method call sites)
+   - **Lesson**: Never assume composite keys; pass all required IDs explicitly
+
+3. **BuildContext Deactivation in Async Dialogs**
+   - **Symptom**: "Looking up a deactivated widget's ancestor is unsafe" when showing snackbar after async operation
+   - **Context**: After dialog closes + async `generateSummary()` + try to show snackbar using dialog's context
+   - **Why It Failed**: Dialog's context becomes invalid after `Navigator.pop()`, async gap makes it inaccessible
+   - **Solution**: Capture `ScaffoldMessenger` from parent context BEFORE showing dialog
+   ```dart
+   void _generateNewSummary() {
+     final scaffoldMessenger = ScaffoldMessenger.of(context); // ← Capture before dialog
+     showDialog(
+       context: context,
+       builder: (dialogContext) => /* ... async operations ... */,
+     );
+     // After async completes, use captured instance
+     scaffoldMessenger.showSnackBar(SnackBar(content: Text('Success!')));
+   }
+   ```
+   - **Files Modified**: `lib/screens/game_summary_screen.dart`
+   - **Lesson**: Capture UI-related objects from stable parent context before async operations in dialogs
+
+**Implementation Pattern: 4-Step AI Pipeline**:
+
+```dart
+Future<GameSummary?> generateAndSaveSummary({...}) async {
+  // STEP 1: Fetch recent game logs
+  final gameLogs = await _vocabularyRepository.getRecentVocabGameLogs(
+    parentUid, childId, gameLimit  // ← 3 parameters (fixed)
+  );
+  if (gameLogs == null || gameLogs.isEmpty) return null;
+  
+  // STEP 2: Aggregate metrics into MetricsSnapshot
+  // Calculate: totalWords, averageAccuracy, difficultyProgression, totalTime
+  final metricsSnapshot = _aggregateMetrics(gameLogs);
+  
+  // STEP 3: Generate AI summary via Gemini
+  final summaryMap = await _geminiService.generateGameSummary(
+    childName: childName,
+    gameMetrics: gameLogs,
+    language: language,
+  );
+  // Returns YAML parsed to Map with 3 sections: narrative, stats, recommendations
+  
+  // STEP 4: Save complete summary to Firestore
+  await saveSummary(parentUid: parentUid, childId: childId, summary: summary);
+  
+  return summary;
+}
+```
+
+**Critical Patterns for AI Summary**:
+
+- **Firestore Timestamp Handling**: When deserializing DateTime fields from Firestore, always check type and use `.toDate()` for Timestamp objects
+- **Parameter Propagation**: Pass all required IDs (parentUid, childId) explicitly through repository layers—never derive them
+- **Async Context Safety**: Capture UI managers (ScaffoldMessenger, Navigator) before async operations in dialogs
+- **Error Aggregation**: When loading dependencies in viewModel, batch them and provide meaningful error messages
+- **YAML Parsing**: Use existing `_extractYamlFromResponse()` and `_parseYamlToMap()` helpers from GeminiService
+
+### AI Summary Implementation
+
+**Purpose**: On-demand AI analysis of vocabulary game metrics to provide parents with personalized learning insights about their children's progress.
+
+**Files Created**:
+- [lib/models/metrics_snapshot.dart](lib/models/metrics_snapshot.dart): Aggregated performance data
+- [lib/models/summary_content.dart](lib/models/summary_content.dart): Structured AI response (3 sections)
+- [lib/models/game_summary.dart](lib/models/game_summary.dart): Complete summary with metrics
+- [lib/repositories/game_summary_repository.dart](lib/repositories/game_summary_repository.dart): Abstract interface
+- [lib/repositories/firestore_game_summary_repository.dart](lib/repositories/firestore_game_summary_repository.dart): Firestore implementation
+- [lib/view_models/game_summary_view_model.dart](lib/view_models/game_summary_view_model.dart): State management
+- [lib/screens/game_summary_screen.dart](lib/screens/game_summary_screen.dart): UI for viewing summaries
+- [lib/screens/parent_home.dart](lib/screens/parent_home.dart) (updated): Added child cards with summary buttons
+
+**Data Flow**:
+
+```
+Parent clicks "Summary" on child card
+    ↓
+GameSummaryScreen loads (GameSummaryViewModel)
+    ↓
+GameSummaryRepository.generateAndSaveSummary()
+    ├─ VocabularyRepository.getRecentVocabGameLogs(parentUid, childId, limit=10)
+    ├─ _aggregateMetrics(gameLogs) → MetricsSnapshot
+    │   └─ Calculate: avgAccuracy, totalWords, difficultyProgression
+    ├─ GeminiService.generateGameSummary(childName, metrics, language)
+    │   └─ YAML response with 3 sections:
+    │       ├─ performance_stats (accuracy %, improvement, difficulty level)
+    │       ├─ recommendations (focus areas, next skill steps)
+    │       └─ narrative (personalized story of progress in child's language)
+    ├─ Parse YAML → SummaryContent
+    ├─ Create GameSummary object with content + metrics
+    └─ Save to Firestore: users/{parentUid}/children/{childId}/summary_logs/{id}
+    ↓
+Display summary with 3 formatted sections + performance metrics
+```
+
+**Summary Sections** (displayed on [GameSummaryScreen](lib/screens/game_summary_screen.dart)):
+
+1. **Narrative** (🎯 Progress Story)
+   - Personalized 2-3 sentence message in child's language
+   - Celebrates specific improvements
+   - Example: "Zain, you're doing amazing with technical words! Your accuracy improved by 15% this week."
+
+2. **Performance Stats** (📊)
+   - Cards showing: Games completed, Words learned, Accuracy %, Practice time, Difficulty progression
+   - Calculated from MetricsSnapshot aggregation
+
+3. **Recommendations** (💡)
+   - Bulleted focus areas based on performance gaps
+   - Suggested word types to practice
+   - Difficulty adjustment suggestions
+   - Example: "Focus on action verbs • Try medium difficulty next • Practice 2x per day for faster progress"
+
+**Model Serialization Pattern**:
+
+```dart
+// MetricsSnapshot: Aggregates data from 10 games
+class MetricsSnapshot {
+  final int totalGames;
+  final int totalWords;
+  final double averageAccuracy;
+  final int startingDifficulty;    // Level at first game
+  final int endingDifficulty;      // Level at last game
+  final int totalDurationSeconds;
+  final int correctWords;
+  final int failedWords;
+  
+  String get difficultyProgression {
+    if (endingDifficulty > startingDifficulty) return 'increasing';
+    if (endingDifficulty < startingDifficulty) return 'decreasing';
+    return 'stable';
+  }
+}
+
+// SummaryContent: Structured YAML response from Gemini
+class SummaryContent {
+  final String performanceStats;
+  final String recommendations;
+  final String narrative;
+  
+  bool get isValid => performanceStats.isNotEmpty && 
+                      recommendations.isNotEmpty && 
+                      narrative.isNotEmpty;
+}
+
+// GameSummary: Complete summary stored in Firestore
+class GameSummary {
+  final String id;
+  final String childId;
+  final String childName;
+  final String summaryText;           // narrative (shown on home screen)
+  final SummaryContent? content;      // Full 3-section response
+  final MetricsSnapshot? metricsSnapshot;
+  final DateTime generatedAt;
+  final int gameCount;                // How many games analyzed (default: 10)
+}
+```
+
+**Firestore Structure**:
+
+```
+users/{parentUid}/
+└─ children/{childId}/
+   ├─ game_logs/                  # Existing vocab game metrics
+   │   └─ {sessionId}
+   └─ summary_logs/               # ← NEW: AI-generated summaries
+       └─ {summaryId}
+           ├─ child_id: string
+           ├─ child_name: string
+           ├─ summary_text: string (narrative for quick preview)
+           ├─ content: {                # Full structured response
+           │   └─ performance_stats, recommendations, narrative
+           ├─ metrics_snapshot: {       # Aggregated stats
+           │   └─ totalGames, totalWords, averageAccuracy, etc.
+           ├─ generated_at: Timestamp
+           ├─ period: string ("session", "daily", "weekly")
+           └─ game_count: int
+```
+
+**GeminiService Integration** ([lib/services/gemini_service.dart](lib/services/gemini_service.dart)):
+
+```dart
+/// Generate game summary from metrics
+Future<Map<String, dynamic>?> generateGameSummary({
+  required String childName,
+  required List<Map<String, dynamic>> gameMetrics,
+  required String language,
+}) async {
+  // Aggregate metrics to provide context
+  final totalWords = gameMetrics.fold<int>(0, (sum, m) => sum + (m['total_words'] as int? ?? 0));
+  final avgAccuracy = gameMetrics.fold<double>(0, (sum, m) => sum + (m['accuracy_percentage'] as double? ?? 0)) / gameMetrics.length;
+  
+  final prompt = '''
+Analyze this child's vocabulary game performance and provide structured feedback.
+Child's Name: $childName
+Language: $language
+Games Played: ${gameMetrics.length}
+Total Words Learned: $totalWords
+Average Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
+
+IMPORTANT: Respond ONLY with YAML format (no markdown code blocks).
+
+performance_stats: |
+  - Performance summary and patterns
+  - Improvements observed
+  - Difficulty level assessment
+
+recommendations: |
+  - 2-3 specific focus areas
+  - Suggested practice types
+  - Frequency recommendations
+
+narrative: |
+  Write 2-3 sentences in $language as an encouraging message to $childName.
+  Reference specific improvements and use age-appropriate tone.
+''';
+
+  // Call Gemini API
+  final response = await http.post(...);
+  
+  // Extract YAML (use existing _extractYamlFromResponse() method)
+  final yamlContent = _extractYamlFromResponse(response);
+  
+  // Parse YAML to map (use existing _parseYamlToMap() method)
+  final summaryMap = _parseYamlToMap(yamlContent);
+  
+  return summaryMap;
+}
+```
+
+**Repository Implementation** ([FirestoreGameSummaryRepository](lib/repositories/firestore_game_summary_repository.dart)):
+
+```dart
+Future<GameSummary?> generateAndSaveSummary({
+  required String parentUid,
+  required String childId,
+  required String childName,
+  required int gameLimit,  // Default: 10
+}) async {
+  // 1. Fetch recent game logs
+  final gameLogs = await _vocabularyRepository.getRecentVocabGameLogs(parentUid, childId, gameLimit);
+  if (gameLogs == null || gameLogs.isEmpty) return null;
+  
+  // 2. Aggregate metrics
+  final metricsSnapshot = _aggregateMetrics(gameLogs);
+  
+  // 3. Get child's language
+  final childDoc = await _firestore.collection('users')
+    .doc(parentUid).collection('children').doc(childId).get();
+  final language = childDoc['mother_tongue'] as String? ?? 'English';
+  
+  // 4. Call Gemini AI
+  final summaryMap = await _geminiService.generateGameSummary(
+    childName: childName,
+    gameMetrics: gameLogs,
+    language: language,
+  );
+  if (summaryMap == null) return null;
+  
+  // 5. Create content + summary objects
+  final content = SummaryContent.fromYamlMap(summaryMap);
+  final summary = GameSummary(
+    id: 'summary_${DateTime.now().millisecondsSinceEpoch}',
+    childId: childId,
+    childName: childName,
+    summaryText: content.narrative,  // For quick preview
+    content: content,
+    metricsSnapshot: metricsSnapshot,
+    generatedAt: DateTime.now(),
+    gameCount: gameLogs.length,
+  );
+  
+  // 6. Save to Firestore
+  await saveSummary(parentUid: parentUid, childId: childId, summary: summary);
+  
+  return summary;
+}
+
+/// Helper: Aggregate metrics from game logs
+MetricsSnapshot _aggregateMetrics(List<Map<String, dynamic>> gameLogs) {
+  int totalWords = 0, correctWords = 0, totalTime = 0;
+  double totalAccuracy = 0;
+  int minDifficulty = 3, maxDifficulty = 1;
+  
+  for (final log in gameLogs) {
+    totalWords += log['total_words'] as int? ?? 0;
+    correctWords += log['correct_words'] as int? ?? 0;
+    totalAccuracy += log['accuracy_percentage'] as double? ?? 0;
+    totalTime += log['total_duration_seconds'] as int? ?? 0;
+    
+    final startLevel = log['session_difficulty_start_level'] as int? ?? 2;
+    final endLevel = log['session_difficulty_end_level'] as int? ?? 2;
+    if (startLevel < minDifficulty) minDifficulty = startLevel;
+    if (endLevel > maxDifficulty) maxDifficulty = endLevel;
+  }
+  
+  return MetricsSnapshot(
+    totalGames: gameLogs.length,
+    totalWords: totalWords,
+    averageAccuracy: (totalAccuracy / gameLogs.length).toDouble(),
+    startingDifficulty: minDifficulty,
+    endingDifficulty: maxDifficulty,
+    totalDurationSeconds: totalTime,
+    correctWords: correctWords,
+    failedWords: totalWords - correctWords,
+  );
+}
+```
+
+**ViewModel Pattern** ([GameSummaryViewModel](lib/view_models/game_summary_view_model.dart)):
+
+```dart
+class GameSummaryViewModel extends ChangeNotifier {
+  final GameSummaryRepository _repository;
+  
+  GameSummary? _summary;
+  bool _isLoading = false;
+  String? _errorMessage;
+  
+  GameSummary? get summary => _summary;
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+  
+  /// On-demand summary generation
+  Future<bool> generateSummary({
+    required String parentUid,
+    required String childId,
+    required String childName,
+    int gameLimit = 10,
+  }) async {
+    _setLoading(true);
+    _clearError();
+    
+    try {
+      final result = await _repository.generateAndSaveSummary(
+        parentUid: parentUid,
+        childId: childId,
+        childName: childName,
+        gameLimit: gameLimit,
+      );
+      
+      if (result == null) {
+        _setError('Failed to generate summary. Please try again.');
+        return false;
+      }
+      
+      _summary = result;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _setError('An error occurred: $e');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+  
+  /// Load cached summary from Firestore
+  Future<bool> loadLatestSummary({
+    required String parentUid,
+    required String childId,
+  }) async {
+    _setLoading(true);
+    _clearError();
+    
+    try {
+      final result = await _repository.getLatestSummary(
+        parentUid: parentUid,
+        childId: childId,
+      );
+      
+      if (result == null) {
+        _setError('No summary found. Generate one first.');
+        return false;
+      }
+      
+      _summary = result;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _setError('Failed to load summary');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+}
+```
+
+**Screen UI Pattern** ([GameSummaryScreen](lib/screens/game_summary_screen.dart)):
+
+```dart
+class GameSummaryScreen extends StatefulWidget {
+  final String parentUid;
+  final String childId;
+  final String childName;
+}
+
+class _GameSummaryScreenState extends State<GameSummaryScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<GameSummaryViewModel>().loadLatestSummary(
+        parentUid: widget.parentUid,
+        childId: widget.childId,
+      );
+    });
+  }
+  
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('${widget.childName}\'s Progress')),
+      body: Consumer<GameSummaryViewModel>(
+        builder: (context, viewModel, _) {
+          // Loading state: Show spinner
+          // Error state: Show error + retry button
+          // Summary state: Show 3 sections + stats + "Generate New Summary" button
+          
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSection('🎯 Progress Story', summary.content!.narrative),
+                _buildStatsSection(summary.metricsSnapshot),
+                _buildSection('💡 Recommendations', summary.content!.recommendations),
+                ElevatedButton.icon(
+                  onPressed: _generateNewSummary,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Generate New Summary'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+```
+
+**ParentHome Integration** ([parent_home.dart](lib/screens/parent_home.dart)):
+
+```dart
+@override
+void initState() {
+  super.initState();
+  _loadChildren();  // Fetch list of children
+}
+
+Widget _buildChildCard(ChildProfile child) {
+  return Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(child.name, style: const TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold)),
+              Text('View progress and insights'),
+            ],
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => GameSummaryScreen(
+                  parentUid: auth.currentUser!.uid,
+                  childId: child.id!,
+                  childName: child.name,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.assessment),
+            label: const Text('Summary'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+```
+
+**Dependency Injection** ([main.dart](lib/main.dart)):
+
+```dart
+Provider<GameSummaryRepository>(
+  create: (context) => FirestoreGameSummaryRepository(
+    geminiService: context.read<GenerativeAIService>(),
+    vocabularyRepository: context.read<VocabularyRepository>(),
+  ),
+),
+ChangeNotifierProvider<GameSummaryViewModel>(
+  create: (context) => GameSummaryViewModel(
+    repository: context.read<GameSummaryRepository>(),
+  ),
+),
+```
+
+**Testing** (33 passing tests):
+- [test/models/game_summary_test.dart](test/models/game_summary_test.dart): MetricsSnapshot, SummaryContent, GameSummary serialization
+- [test/view_models/game_summary_view_model_test.dart](test/view_models/game_summary_view_model_test.dart): Loading, error handling, listener notifications
+
+**Key Implementation Notes**:
+- ✅ **On-demand only**: Parents control when summaries are generated, no background processing
+- ✅ **Cached in Firestore**: Summaries stored under `summary_logs` for quick re-viewing
+- ✅ **Language-aware**: AI response generated in child's native language
+- ✅ **Error handling**: Graceful degradation if Gemini calls fail or no games exist
+- ✅ **Non-blocking**: Async/await with proper loading UI feedback
+- ✅ **Recent games only**: Analyzes last 10 games for relevance (configurable)
+- ✅ **Follow patterns**: Matches existing MVVM + Repository + YAML-based generation patterns
+
+### Critical Development Patterns
+
+#### **Repository Sanitization** (Common Bug Source)
+When modifying Firestore repositories, **ensure all model fields are preserved**:
+
+```dart
+Map<String, dynamic> _sanitizeForFirestore(Map<String, dynamic> data) {
+  final allowedKeys = {
+    'id', 'title', 'pages', 'ready', 'priority', 'sessionType',
+    'word_timings', // CRITICAL: Must include all model fields
+    'outline', 'description', 'createdAt', 'updatedAt'
+  };
+  
+  return Map.fromEntries(
+    data.entries.where((entry) => allowedKeys.contains(entry.key))
+  );
+}
+```
+
+#### **Word Timing Integration Pattern**
+For any audio-synchronized features:
+
+```dart
+// 1. Add WordTiming to model
+class StoryPage {
+  final List<WordTiming> wordTimings;
+  // ... other fields
+}
+
+// 2. Use WordTimingService for calculations
+final highlightedIndex = wordTimingService.findWordIndexAtTime(
+  wordTimings, currentPositionMs
+);
+
+// 3. UI highlighting with RichText
+RichText(
+  text: TextSpan(
+    children: words.asMap().entries.map((entry) {
+      final isHighlighted = entry.key == highlightedWordIndex;
+      return TextSpan(
+        text: entry.value + ' ',
+        style: TextStyle(
+          backgroundColor: isHighlighted ? Colors.yellow : Colors.transparent,
+        ),
+      );
+    }).toList(),
+  ),
+)
+```
+
+#### **Error Handling Pattern** (NO Fallback Stories)
+When AI generation fails, gracefully degrade without creating poor-quality fallback content:
+
+```dart
+// 1. Repository throws exception on failure
+Future<StoryModel?> generateNewStory(GamePreferences preferences) async {
+  try {
+    var story = await _genaiService.generateStory(...);
+    return story;
+  } catch (e) {
+    Logger.error('Generation failed: $e');
+    rethrow; // Let ViewModel handle it
+  }
+}
+
+// 2. ViewModel catches and sets error state
+Future<void> generateNewStory(...) async {
+  try {
+    var story = await _repository.generateNewStory(preferences);
+    if (story == null) throw Exception('Story generation failed');
+    // Success path
+  } catch (e) {
+    Logger.error('Exception: $e');
+    _setError('Unable to generate story. Please try again.');
+  }
+}
+
+// 3. Screen displays error and allows navigation
+Consumer<StorybookViewModel>(
+  builder: (context, viewModel, _) {
+    if (viewModel.errorMessage != null) {
+      Future.microtask(() {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(viewModel.errorMessage!)),
+        );
+        Navigator.pop(context);
+      });
+    }
+    // ... render UI
+  },
+)
+```
+
+- **No fallback stories**: User sees honest error + snackbar
+- **Atomic operations**: Either full story or none
+- **Logging**: `FallbackStoryRepository.logGenerationFailure()` for analytics
+
+#### **Async Navigation Pattern** (Critical for Multi-Step Operations)
+When navigating after async operations, **always capture Navigator before the async call**:
+
+```dart
+// CORRECT: Capture Navigator reference before async
+Widget build(BuildContext context) {
+  return ElevatedButton(
+    onPressed: () async {
+      final navigator = Navigator.of(context); // ← Capture before async
+      
+      final result = await someAsyncOperation();
+      
+      // Use captured navigator, not context
+      navigator.pushNamed('/route?param=$result');
+    },
+    child: Text('Next'),
+  );
+}
+
+// WRONG: Context becomes deactivated during async
+Widget build(BuildContext context) {
+  return ElevatedButton(
+    onPressed: () async {
+      final result = await someAsyncOperation();
+      
+      // ERROR: Looking up deactivated widget's ancestor
+      Navigator.pushNamed(context, '/route'); // ✗ Fails
+    },
+    child: Text('Next'),
+  );
+}
+```
+
+**Route Parameters**: Use query strings in route names, not arguments Map:
+```dart
+// CORRECT: Query parameters in route string
+navigator.pushNamed('/vocabulary_game?childId=$childId&sessionId=$sessionId&difficulty=$level');
+
+// WRONG: Arguments map (won't work with onGenerateRoute)
+navigator.pushNamed('/vocabulary_game', arguments: {'childId': childId}); // ✗
+```
+
+**Defer Initial Loading**: Use `addPostFrameCallback` to prevent setState during build:
+```dart
+@override
+void initState() {
+  super.initState();
+  // Defer until after first frame to avoid setState during build
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    _loadData();
+  });
+}
+```
+
+#### **YAML-Based Content Generation** (Phase 5)
+All story outline and narrative generation uses YAML format for robust Unicode support:
+
+```dart
+// 1. Generation prompts request YAML with literal block scalars (|)
+// Example for narrative text:
+Prompt: "Generate story narrative as YAML: ... text: | [multiline text here]"
+
+// 2. Multi-pattern YAML extraction handles API response variations
+String? _extractYamlFromResponse(String response) {
+  // Pattern 1: Standard ```yaml...``` fence (case-insensitive, extra backticks)
+  // Pattern 2: Generic ``` ``` fences with yaml cleanup
+  // Pattern 3: Regex fence marker removal
+  // Pattern 4: Returns null (never returns fence markers)
+}
+
+// 3. Type-safe YAML→Dart conversion
+Map<String, dynamic>? _parseYamlToMap(String yamlContent) {
+  final yamlData = loadYaml(yamlContent); // Loads YamlMap/YamlList
+  return _convertYamlToDart(yamlData); // Converts to Dart Map/List recursively
+}
+
+// 4. Literal block scalars prevent quote escaping issues
+text: |
+  "Hai!" seru Kiko dengan antusias.
+  'Jantung Hutan' bersinar terang.
+```
+
+**Why YAML over JSON?**
+- ✅ JSON structured output breaks with non-ASCII scripts (Malay, Arabic)
+- ✅ YAML literal block scalars (|) safely handle quotes without escaping
+- ✅ Simpler parsing for natural language text
+- ✅ Graceful fallback: 4-pattern extraction handles API response variations
+- ✅ Full Unicode support: No escaping issues with any language
+
+**Test Coverage** (76+ tests):
+- 25+ StoryOutline model tests
+- 48+ CharacterDescription model tests  
+- 4 YAML parsing tests (Malay/Arabic, quotes, edge cases)
+
+#### **AI Content Generation Workflow**
+For extending content generation:
+
+1. **Outline First**: Always generate `StoryOutline` before content
+2. **YAML Format**: Use prompts requesting YAML with literal block scalars (`|`) for text
+3. **Parallel Processing**: Use multiple API keys for concurrent operations
+4. **Character Consistency**: Maintain `CharacterDescription` across pages
+5. **Extract & Parse**: Use `_extractYamlFromResponse()` → `_parseYamlToMap()` → validate types
+6. **Error Handling**: Throw exceptions on parse failures—ViewModel handles UI feedback, no fallbacks
+7. **Caching**: Store intermediate results to prevent regeneration
+
+### Adding New Features
+
+1. **Model**: Create `lib/models/feature.dart` with `fromMap`/`toMap`
+2. **Service**: Create `lib/services/feature_service.dart` for external integrations
+3. **Repository Interface**: Create `lib/repositories/feature_repository.dart`
+4. **Repository Impl**: Create `lib/repositories/firestore_feature_repository.dart`
+5. **ViewModel**: Create `lib/view_models/feature_view_model.dart` extending `ChangeNotifier`
+6. **Screen**: Create `lib/screens/feature_screen.dart` using `Consumer<FeatureViewModel>`
+7. **Register**: Add providers in `main.dart` in order: Service → Repository → ViewModel
+8. **Test**: Create comprehensive test coverage following existing patterns
+
+### Firebase Emulator Setup
+
+**Required** for local development to avoid cloud costs:
+
+```bash
+# Initialize (if not done)
+firebase init emulators
+
+# Start with data import
+firebase emulators:start --import=emulator_data
+
+# Export data after testing
+firebase emulators:export emulator_data_backup
+```
+
+**Emulator Configuration** (firebase.json):
+- Auth: localhost:9099
+- Firestore: localhost:8080  
+- Storage: localhost:9199
+- Functions: localhost:5001

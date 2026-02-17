@@ -1,0 +1,199 @@
+digraph "" {
+  graph [style=rounded fontname="Arial Black" fontsize=13 penwidth=2.6];
+  node [shape=rect style="filled,rounded" fontname=Arial fontsize=15 fillcolor=Lavender penwidth=1.3];
+  edge [penwidth=1.3];
+  "/lib/models/child_profile.dart" [label="child_profile"];
+  "/lib/models/preferences.dart" [label="preferences"];
+  "/lib/models/story_page.dart" [label="story_page"];
+  "/lib/models/story_model.dart" [label="story_model"];
+  "/lib/models/app_config.dart" [label="app_config"];
+  "/lib/repositories/fallback_story_repository.dart" [label="fallback_story_repository"];
+  "/lib/repositories/firebase_auth_repository.dart" [label="firebase_auth_repository"];
+  "/lib/repositories/story_repository.dart" [label="story_repository"];
+  "/lib/repositories/auth_repository.dart" [label="auth_repository"];
+  "/lib/repositories/config_repository.dart" [label="config_repository"];
+  "/lib/repositories/firestore_config_repository.dart" [label="firestore_config_repository"];
+  "/lib/repositories/firestore_story_repository.dart" [label="firestore_story_repository"];
+  "/lib/view_models/settings_view_model.dart" [label="settings_view_model"];
+  "/lib/view_models/login_view_model.dart" [label="login_view_model"];
+  "/lib/view_models/storybook_view_model.dart" [label="storybook_view_model"];
+  "/lib/screens/detach_screen.dart" [label="detach_screen"];
+  "/lib/screens/pin_setup_screen.dart" [label="pin_setup_screen"];
+  "/lib/screens/storybook_screen.dart" [label="storybook_screen"];
+  "/lib/screens/child_select.dart" [label="child_select"];
+  "/lib/screens/pin_screen.dart" [label="pin_screen"];
+  "/lib/screens/child_home.dart" [label="child_home"];
+  "/lib/screens/onboarding_screen.dart" [label="onboarding_screen"];
+  "/lib/screens/parent_home.dart" [label="parent_home"];
+  "/lib/screens/login_screen.dart" [label="login_screen"];
+  "/lib/firebase_options.dart" [label="firebase_options"];
+  "/lib/widgets/story_page_widget.dart" [label="story_page_widget"];
+  "/lib/widgets/audio_player_widget.dart" [label="audio_player_widget"];
+  "/lib/main.dart" [label="main"];
+  "/lib/services/firestore_service.dart" [label="firestore_service"];
+  "/lib/services/auth_service.dart" [label="auth_service"];
+  "/lib/services/pin_service.dart" [label="pin_service"];
+  "/lib/services/preference_service.dart" [label="preference_service"];
+  "/lib/services/storage_service.dart" [label="storage_service"];
+  "/lib/services/logger_service.dart" [label="logger_service"];
+  "/lib/services/gemini_service.dart" [label="gemini_service"];
+  "/test/widget_test.dart" [label="widget_test"];
+  subgraph "cluster~" {
+    label="jambat";
+    subgraph "cluster~/lib" {
+      label="lib";
+      "/lib/firebase_options.dart";
+      "/lib/main.dart";
+      subgraph "cluster~/lib/models" {
+        label="models";
+        "/lib/models/child_profile.dart";
+        "/lib/models/preferences.dart";
+        "/lib/models/story_page.dart";
+        "/lib/models/story_model.dart";
+        "/lib/models/app_config.dart";
+      }
+      subgraph "cluster~/lib/repositories" {
+        label="repositories";
+        "/lib/repositories/fallback_story_repository.dart";
+        "/lib/repositories/firebase_auth_repository.dart";
+        "/lib/repositories/story_repository.dart";
+        "/lib/repositories/auth_repository.dart";
+        "/lib/repositories/config_repository.dart";
+        "/lib/repositories/firestore_config_repository.dart";
+        "/lib/repositories/firestore_story_repository.dart";
+      }
+      subgraph "cluster~/lib/view_models" {
+        label="view_models";
+        "/lib/view_models/settings_view_model.dart";
+        "/lib/view_models/login_view_model.dart";
+        "/lib/view_models/storybook_view_model.dart";
+      }
+      subgraph "cluster~/lib/screens" {
+        label="screens";
+        "/lib/screens/detach_screen.dart";
+        "/lib/screens/pin_setup_screen.dart";
+        "/lib/screens/storybook_screen.dart";
+        "/lib/screens/child_select.dart";
+        "/lib/screens/pin_screen.dart";
+        "/lib/screens/child_home.dart";
+        "/lib/screens/onboarding_screen.dart";
+        "/lib/screens/parent_home.dart";
+        "/lib/screens/login_screen.dart";
+      }
+      subgraph "cluster~/lib/widgets" {
+        label="widgets";
+        "/lib/widgets/story_page_widget.dart";
+        "/lib/widgets/audio_player_widget.dart";
+      }
+      subgraph "cluster~/lib/services" {
+        label="services";
+        "/lib/services/firestore_service.dart";
+        "/lib/services/auth_service.dart";
+        "/lib/services/pin_service.dart";
+        "/lib/services/preference_service.dart";
+        "/lib/services/storage_service.dart";
+        "/lib/services/logger_service.dart";
+        "/lib/services/gemini_service.dart";
+      }
+    }
+    subgraph "cluster~/test" {
+      label="test";
+      "/test/widget_test.dart";
+    }
+  }
+  "/lib/models/preferences.dart" -> "/lib/models/child_profile.dart";
+  "/lib/models/story_model.dart" -> "/lib/models/story_page.dart";
+  "/lib/repositories/fallback_story_repository.dart" -> "/lib/models/story_model.dart";
+  "/lib/repositories/fallback_story_repository.dart" -> "/lib/models/story_page.dart";
+  "/lib/repositories/fallback_story_repository.dart" -> "/lib/models/preferences.dart";
+  "/lib/repositories/fallback_story_repository.dart" -> "/lib/services/logger_service.dart";
+  "/lib/repositories/firebase_auth_repository.dart" -> "/lib/services/auth_service.dart";
+  "/lib/repositories/firebase_auth_repository.dart" -> "/lib/repositories/auth_repository.dart";
+  "/lib/repositories/story_repository.dart" -> "/lib/models/story_model.dart";
+  "/lib/repositories/story_repository.dart" -> "/lib/models/preferences.dart";
+  "/lib/repositories/config_repository.dart" -> "/lib/models/app_config.dart";
+  "/lib/repositories/firestore_config_repository.dart" -> "/lib/models/app_config.dart";
+  "/lib/repositories/firestore_config_repository.dart" -> "/lib/services/firestore_service.dart";
+  "/lib/repositories/firestore_config_repository.dart" -> "/lib/repositories/config_repository.dart";
+  "/lib/repositories/firestore_story_repository.dart" -> "/lib/models/story_model.dart";
+  "/lib/repositories/firestore_story_repository.dart" -> "/lib/models/story_page.dart";
+  "/lib/repositories/firestore_story_repository.dart" -> "/lib/models/preferences.dart";
+  "/lib/repositories/firestore_story_repository.dart" -> "/lib/services/gemini_service.dart";
+  "/lib/repositories/firestore_story_repository.dart" -> "/lib/services/firestore_service.dart";
+  "/lib/repositories/firestore_story_repository.dart" -> "/lib/services/storage_service.dart";
+  "/lib/repositories/firestore_story_repository.dart" -> "/lib/services/logger_service.dart";
+  "/lib/repositories/firestore_story_repository.dart" -> "/lib/repositories/story_repository.dart";
+  "/lib/view_models/settings_view_model.dart" -> "/lib/repositories/auth_repository.dart";
+  "/lib/view_models/settings_view_model.dart" -> "/lib/repositories/config_repository.dart";
+  "/lib/view_models/settings_view_model.dart" -> "/lib/services/pin_service.dart";
+  "/lib/view_models/settings_view_model.dart" -> "/lib/models/app_config.dart";
+  "/lib/view_models/login_view_model.dart" -> "/lib/repositories/auth_repository.dart";
+  "/lib/view_models/login_view_model.dart" -> "/lib/repositories/config_repository.dart";
+  "/lib/view_models/login_view_model.dart" -> "/lib/models/app_config.dart";
+  "/lib/view_models/login_view_model.dart" -> "/lib/services/logger_service.dart";
+  "/lib/view_models/storybook_view_model.dart" -> "/lib/models/story_model.dart";
+  "/lib/view_models/storybook_view_model.dart" -> "/lib/models/story_page.dart";
+  "/lib/view_models/storybook_view_model.dart" -> "/lib/models/preferences.dart";
+  "/lib/view_models/storybook_view_model.dart" -> "/lib/repositories/story_repository.dart";
+  "/lib/view_models/storybook_view_model.dart" -> "/lib/repositories/fallback_story_repository.dart";
+  "/lib/view_models/storybook_view_model.dart" -> "/lib/services/logger_service.dart";
+  "/lib/screens/pin_setup_screen.dart" -> "/lib/view_models/settings_view_model.dart";
+  "/lib/screens/storybook_screen.dart" -> "/lib/view_models/storybook_view_model.dart";
+  "/lib/screens/storybook_screen.dart" -> "/lib/widgets/story_page_widget.dart";
+  "/lib/screens/storybook_screen.dart" -> "/lib/widgets/audio_player_widget.dart";
+  "/lib/screens/child_select.dart" -> "/lib/services/firestore_service.dart";
+  "/lib/screens/child_select.dart" -> "/lib/services/auth_service.dart";
+  "/lib/screens/child_select.dart" -> "/lib/models/child_profile.dart";
+  "/lib/screens/pin_screen.dart" -> "/lib/view_models/settings_view_model.dart";
+  "/lib/screens/child_home.dart" -> "/lib/services/firestore_service.dart";
+  "/lib/screens/child_home.dart" -> "/lib/services/auth_service.dart";
+  "/lib/screens/child_home.dart" -> "/lib/services/preference_service.dart";
+  "/lib/screens/child_home.dart" -> "/lib/view_models/settings_view_model.dart";
+  "/lib/screens/child_home.dart" -> "/lib/view_models/storybook_view_model.dart";
+  "/lib/screens/onboarding_screen.dart" -> "/lib/models/child_profile.dart";
+  "/lib/screens/onboarding_screen.dart" -> "/lib/models/app_config.dart";
+  "/lib/screens/onboarding_screen.dart" -> "/lib/services/firestore_service.dart";
+  "/lib/screens/onboarding_screen.dart" -> "/lib/services/auth_service.dart";
+  "/lib/screens/parent_home.dart" -> "/lib/services/auth_service.dart";
+  "/lib/screens/parent_home.dart" -> "/lib/services/firestore_service.dart";
+  "/lib/screens/parent_home.dart" -> "/lib/models/app_config.dart";
+  "/lib/screens/parent_home.dart" -> "/lib/view_models/login_view_model.dart";
+  "/lib/screens/login_screen.dart" -> "/lib/view_models/login_view_model.dart";
+  "/lib/screens/login_screen.dart" -> "/lib/services/logger_service.dart";
+  "/lib/widgets/story_page_widget.dart" -> "/lib/models/story_page.dart";
+  "/lib/main.dart" -> "/lib/firebase_options.dart";
+  "/lib/main.dart" -> "/lib/repositories/auth_repository.dart";
+  "/lib/main.dart" -> "/lib/repositories/firebase_auth_repository.dart";
+  "/lib/main.dart" -> "/lib/repositories/config_repository.dart";
+  "/lib/main.dart" -> "/lib/repositories/firestore_config_repository.dart";
+  "/lib/main.dart" -> "/lib/repositories/story_repository.dart";
+  "/lib/main.dart" -> "/lib/repositories/firestore_story_repository.dart";
+  "/lib/main.dart" -> "/lib/view_models/login_view_model.dart";
+  "/lib/main.dart" -> "/lib/view_models/settings_view_model.dart";
+  "/lib/main.dart" -> "/lib/view_models/storybook_view_model.dart";
+  "/lib/main.dart" -> "/lib/screens/login_screen.dart";
+  "/lib/main.dart" -> "/lib/screens/pin_screen.dart";
+  "/lib/main.dart" -> "/lib/screens/pin_setup_screen.dart";
+  "/lib/main.dart" -> "/lib/screens/parent_home.dart";
+  "/lib/main.dart" -> "/lib/screens/child_home.dart";
+  "/lib/main.dart" -> "/lib/screens/onboarding_screen.dart";
+  "/lib/main.dart" -> "/lib/screens/child_select.dart";
+  "/lib/main.dart" -> "/lib/screens/detach_screen.dart";
+  "/lib/main.dart" -> "/lib/screens/storybook_screen.dart";
+  "/lib/main.dart" -> "/lib/services/logger_service.dart";
+  "/lib/main.dart" -> "/lib/services/gemini_service.dart";
+  "/lib/main.dart" -> "/lib/services/firestore_service.dart";
+  "/lib/main.dart" -> "/lib/services/storage_service.dart";
+  "/lib/services/firestore_service.dart" -> "/lib/models/app_config.dart";
+  "/lib/services/firestore_service.dart" -> "/lib/models/child_profile.dart";
+  "/lib/services/firestore_service.dart" -> "/lib/services/logger_service.dart";
+  "/lib/services/auth_service.dart" -> "/lib/services/logger_service.dart";
+  "/lib/services/preference_service.dart" -> "/lib/models/preferences.dart";
+  "/lib/services/preference_service.dart" -> "/lib/services/logger_service.dart";
+  "/lib/services/storage_service.dart" -> "/lib/services/logger_service.dart";
+  "/lib/services/gemini_service.dart" -> "/lib/models/story_model.dart";
+  "/lib/services/gemini_service.dart" -> "/lib/models/story_page.dart";
+  "/lib/services/gemini_service.dart" -> "/lib/models/preferences.dart";
+  "/lib/services/gemini_service.dart" -> "/lib/services/logger_service.dart";
+  "/test/widget_test.dart" -> "/lib/main.dart";
+}

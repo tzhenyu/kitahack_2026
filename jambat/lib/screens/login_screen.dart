@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../view_models/login_view_model.dart';
-import '../services/logger_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -14,23 +13,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _checkAutoLogin();
-    });
-  }
-
-  void _checkAutoLogin() async {
-    final viewModel = context.read<LoginViewModel>();
-    if (viewModel.authRepository.currentUser != null) {
-      Logger.info('Auto-login detected, identifying persona...');
-      try {
-        _onSignInSuccess(context);
-      } catch (e) {
-        viewModel.setLoading(false);
-      }
-    } else {
-      viewModel.setLoading(false);
-    }
   }
 
   void _onSignInSuccess(BuildContext context) async {
