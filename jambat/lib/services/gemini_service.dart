@@ -780,6 +780,7 @@ vocabulary_words:
           'child_id': preferences.id,
           'generation_method': 'outline_first_parallel',
           'outline_id': outline.id,
+          'language_code': preferences.motherTongue ?? 'en',
         },
         ready: false,
         priority: 2,
@@ -1333,6 +1334,7 @@ Generate the story now:
         sessionType: 'storybook',
         metadata: {
           'child_id': preferences.id,
+          'language_code': preferences.motherTongue ?? 'en',
           'image_descriptions': (decoded['pages'] as List?)
               ?.map((p) => (p as Map)['image_description'] ?? '')
               .toList(),

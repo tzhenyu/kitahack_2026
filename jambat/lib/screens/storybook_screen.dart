@@ -3,6 +3,8 @@ import 'package:provider/provider.dart';
 import '../view_models/storybook_view_model.dart';
 import '../widgets/story_page_widget.dart';
 import '../widgets/audio_player_widget.dart';
+import '../services/firestore_service.dart';
+import '../services/logger_service.dart';
 
 class StorybookScreen extends StatefulWidget {
   final String parentUid;
@@ -258,9 +260,30 @@ class _StoryContent extends StatelessWidget {
                   if (context.mounted) {
                     // Navigate to vocabulary game
                     final story = viewModel.currentStory;
+
+                    // Debug logging
+                    Logger.info('Story loaded: ${story != null}');
+                    Logger.info('Story outline: ${story?.outline != null}');
+                    Logger.info(
+                      'Vocabulary words: ${story?.outline?.vocabularyWords.length ?? 0}',
+                    );
+
                     if (story != null &&
                         story.outline != null &&
                         story.outline!.vocabularyWords.isNotEmpty) {
+                      // Fetch child profile to get difficulty preference
+                      final firestoreService = context.read<FirestoreService>();
+                      final childProfile = await firestoreService
+                          .getChildProfile(parentUid, childId);
+
+                      if (!context.mounted) return;
+
+                      final difficulty = childProfile?.vocabGameDifficulty ?? 2;
+
+                      Logger.info(
+                        'Navigating to vocabulary game with difficulty: $difficulty',
+                      );
+
                       Navigator.pushNamed(
                         context,
                         '/vocabulary_game',
@@ -268,12 +291,14 @@ class _StoryContent extends StatelessWidget {
                           'parentUid': parentUid,
                           'childId': childId,
                           'sessionId': sessionId,
-                          'initialDifficultyLevel':
-                              2, // TODO: Get from ChildProfile
+                          'initialDifficultyLevel': difficulty,
                         },
                       );
                     } else {
                       // No vocabulary data, just go back
+                      Logger.warning(
+                        'No vocabulary data - returning to child home',
+                      );
                       Navigator.pop(context);
                     }
                   }

@@ -5,6 +5,7 @@ import '../models/vocabulary_word.dart';
 import '../repositories/vocabulary_repository.dart';
 import '../repositories/story_repository.dart';
 import '../services/logger_service.dart';
+import '../services/text_to_speech_service.dart';
 
 /// ViewModel for the vocabulary drag-and-drop game.
 ///
@@ -12,10 +13,12 @@ import '../services/logger_service.dart';
 class VocabularyGameViewModel extends ChangeNotifier {
   final VocabularyRepository _vocabularyRepository;
   final StoryRepository _storyRepository;
+  final TextToSpeechService _ttsService;
 
   // State
   bool _isLoading = false;
   String? _errorMessage;
+  String _languageCode = 'en'; // Default language
   List<VocabularyWord> _allWords = [];
   List<VocabularyWord> _selectedWords = [];
   int _currentWordIndex = 0;
@@ -45,8 +48,10 @@ class VocabularyGameViewModel extends ChangeNotifier {
   VocabularyGameViewModel({
     required VocabularyRepository vocabularyRepository,
     required StoryRepository storyRepository,
+    required TextToSpeechService ttsService,
   }) : _vocabularyRepository = vocabularyRepository,
-       _storyRepository = storyRepository;
+       _storyRepository = storyRepository,
+       _ttsService = ttsService;
 
   // Public getters
   bool get isLoading => _isLoading;
@@ -122,6 +127,9 @@ class VocabularyGameViewModel extends ChangeNotifier {
       }
 
       _allWords = story.outline!.vocabularyWords;
+
+      // Get language code from story metadata
+      _languageCode = story.metadata?['language_code'] as String? ?? 'en';
 
       if (_allWords.length < 3) {
         throw Exception(
@@ -430,9 +438,23 @@ class VocabularyGameViewModel extends ChangeNotifier {
     _errorMessage = null;
   }
 
+  /// Play audio pronunciation of current word.
+  Future<void> playWordAudio() async {
+    final word = currentWord;
+    if (word == null) return;
+
+    try {
+      await _ttsService.speakWord(word.word, _languageCode);
+      Logger.info('Playing audio for word: ${word.word}');
+    } catch (e) {
+      Logger.error('Failed to play word audio: $e');
+    }
+  }
+
   @override
   void dispose() {
     _stopTimer();
+    _ttsService.stop();
     super.dispose();
   }
 }

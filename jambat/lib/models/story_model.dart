@@ -44,6 +44,19 @@ class StoryModel {
         map['outline'] as Map<String, dynamic>,
         '${id}_outline',
       );
+    } else if (map['vocabulary_words'] != null) {
+      // Reconstruct minimal outline from vocabulary_words field
+      // (used when loading from Firestore where full outline is not stored)
+      outline = StoryOutline.fromMap({
+        'title': map['title'] ?? 'Untitled',
+        'description': map['description'] ?? '',
+        'pages': [],
+        'characters': [],
+        'vocabulary_words': map['vocabulary_words'],
+        'art_style_instruction': '',
+        'color_palette': '',
+        'visual_seed': '',
+      }, '${id}_outline');
     }
 
     return StoryModel(

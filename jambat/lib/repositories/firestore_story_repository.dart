@@ -294,6 +294,13 @@ class FirestoreStoryRepository implements StoryRepository {
         firestoreDoc['metadata'] = Map<String, dynamic>.from(metadata);
       }
 
+      // Add vocabulary_words if present
+      if (sanitizedMap['vocabulary_words'] != null) {
+        firestoreDoc['vocabulary_words'] =
+            sanitizedMap['vocabulary_words'] as List;
+        Logger.info('Added vocabulary_words to Firestore document');
+      }
+
       // Rebuild pages array explicitly
       if (sanitizedMap['pages'] != null) {
         final sourcePages = sanitizedMap['pages'] as List;
@@ -354,9 +361,26 @@ class FirestoreStoryRepository implements StoryRepository {
       final key = entry.key;
       final value = entry.value;
 
-      // Skip outline completely
+      // Extract vocabulary words from outline and store as separate field
       if (key == 'outline') {
-        Logger.info('Removing outline field from Firestore data');
+        Logger.info('Extracting vocabulary words from outline');
+        if (value is Map<String, dynamic>) {
+          final outlineMap = value;
+          if (outlineMap['vocabulary_words'] is List) {
+            final vocabList = outlineMap['vocabulary_words'] as List;
+            final vocabMaps = vocabList
+                .where((v) => v is Map<String, dynamic>)
+                .map(
+                  (v) => Map<String, dynamic>.from(v as Map<String, dynamic>),
+                )
+                .toList();
+            if (vocabMaps.isNotEmpty) {
+              sanitized['vocabulary_words'] = vocabMaps;
+              Logger.info('Extracted ${vocabMaps.length} vocabulary words');
+            }
+          }
+        }
+        // Skip storing the full outline to avoid nested entity issues
         continue;
       }
 
@@ -491,9 +515,13 @@ class FirestoreStoryRepository implements StoryRepository {
           key == 'description' ||
           key == 'session_type' ||
           key == 'ready' ||
+          key == 'vocabulary_words' || // Allow vocabulary_words array
           key == 'priority') {
-        // Only copy if it's a simple type
-        if (value is String || value is num || value is bool) {
+        // Only copy if it's a simple type (or array for vocabulary_words)
+        if (value is String ||
+            value is num ||
+            value is bool ||
+            (key == 'vocabulary_words' && value is List)) {
           sanitized[key] = value;
         } else {
           Logger.warning(
@@ -518,6 +546,14 @@ class FirestoreStoryRepository implements StoryRepository {
       throw Exception(
         'VALIDATION ERROR: outline field still present after sanitization',
       );
+    }
+
+    // Log vocabulary words if present
+    if (data.containsKey('vocabulary_words')) {
+      final vocabWords = data['vocabulary_words'];
+      if (vocabWords is List) {
+        Logger.info('Vocabulary words validated: ${vocabWords.length} words');
+      }
     }
 
     // Log data structure for debugging

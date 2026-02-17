@@ -213,12 +213,7 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
                     // Auto-advance handled by ViewModel
                   },
                   onPlayAudio: () {
-                    // TODO: Integrate TTS service
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Audio pronunciation coming soon!'),
-                      ),
-                    );
+                    viewModel.playWordAudio();
                   },
                 ),
 

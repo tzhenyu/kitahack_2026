@@ -177,6 +177,7 @@ Future<void> main() async {
           create: (context) => VocabularyGameViewModel(
             vocabularyRepository: context.read<VocabularyRepository>(),
             storyRepository: context.read<StoryRepository>(),
+            ttsService: context.read<TextToSpeechService>(),
           ),
         ),
       ],

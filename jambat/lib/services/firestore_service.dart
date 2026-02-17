@@ -120,6 +120,24 @@ class FirestoreService {
     return snap.docs.map((d) => ChildProfile.fromMap(d.data(), d.id)).toList();
   }
 
+  Future<ChildProfile?> getChildProfile(
+    String parentUid,
+    String childId,
+  ) async {
+    final childDoc = await _db
+        .collection('users')
+        .doc(parentUid)
+        .collection('children')
+        .doc(childId)
+        .get();
+
+    if (!childDoc.exists) {
+      return null;
+    }
+
+    return ChildProfile.fromMap(childDoc.data() ?? {}, childDoc.id);
+  }
+
   Future<List<Map<String, dynamic>>> fetchBufferSessions(
     String parentUid,
     String childId, {
