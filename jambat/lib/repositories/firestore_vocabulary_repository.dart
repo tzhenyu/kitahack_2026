@@ -44,7 +44,9 @@ class FirestoreVocabularyRepository implements VocabularyRepository {
     required List<Map<String, dynamic>> wordsDetail,
   }) async {
     try {
-      Logger.info('Saving vocabulary game log for parent: $parentUid, child: $childId');
+      Logger.info(
+        'Saving vocabulary game log for parent: $parentUid, child: $childId',
+      );
 
       await _firestore
           .collection('users')
@@ -76,13 +78,12 @@ class FirestoreVocabularyRepository implements VocabularyRepository {
 
   @override
   Future<List<Map<String, dynamic>>> getRecentVocabGameLogs(
+    String parentUid,
     String childId,
     int limit,
   ) async {
     try {
       Logger.info('Fetching recent vocab game logs for child: $childId');
-
-      final parentUid = childId.split('_')[0];
 
       final querySnapshot = await _firestore
           .collection('users')

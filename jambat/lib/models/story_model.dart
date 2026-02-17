@@ -38,12 +38,20 @@ class StoryModel {
         .toList();
 
     // Debug: Check what fields are available
-    print('DEBUG StoryModel.fromMap - Available fields: ${map.keys.join(", ")}');
-    print('DEBUG StoryModel.fromMap - Has outline field: ${map.containsKey('outline')}');
-    print('DEBUG StoryModel.fromMap - Has vocabulary_words field: ${map.containsKey('vocabulary_words')}');
+    print(
+      'DEBUG StoryModel.fromMap - Available fields: ${map.keys.join(", ")}',
+    );
+    print(
+      'DEBUG StoryModel.fromMap - Has outline field: ${map.containsKey('outline')}',
+    );
+    print(
+      'DEBUG StoryModel.fromMap - Has vocabulary_words field: ${map.containsKey('vocabulary_words')}',
+    );
     if (map['vocabulary_words'] != null) {
       final vocabWords = map['vocabulary_words'] as List?;
-      print('DEBUG StoryModel.fromMap - vocabulary_words count: ${vocabWords?.length ?? 0}');
+      print(
+        'DEBUG StoryModel.fromMap - vocabulary_words count: ${vocabWords?.length ?? 0}',
+      );
     }
 
     // Deserialize outline if present
@@ -69,9 +77,13 @@ class StoryModel {
         'visual_seed': 0,
         'created_at': DateTime.now().toIso8601String(),
       }, '${id}_outline');
-      print('DEBUG: Reconstructed outline with ${outline.vocabularyWords.length} vocabulary words');
+      print(
+        'DEBUG: Reconstructed outline with ${outline.vocabularyWords.length} vocabulary words',
+      );
     } else {
-      print('DEBUG: No outline or vocabulary_words found - outline will be null');
+      print(
+        'DEBUG: No outline or vocabulary_words found - outline will be null',
+      );
     }
 
     return StoryModel(

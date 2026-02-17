@@ -29,6 +29,7 @@ abstract class VocabularyRepository {
   ///
   /// Used to analyze performance and recommend difficulty adjustments.
   Future<List<Map<String, dynamic>>> getRecentVocabGameLogs(
+    String parentUid,
     String childId,
     int limit,
   );

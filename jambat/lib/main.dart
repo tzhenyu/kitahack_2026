@@ -17,7 +17,10 @@ import 'repositories/story_repository.dart';
 import 'repositories/firestore_story_repository.dart';
 import 'repositories/vocabulary_repository.dart';
 import 'repositories/firestore_vocabulary_repository.dart';
+import 'repositories/game_summary_repository.dart';
+import 'repositories/firestore_game_summary_repository.dart';
 import 'view_models/login_view_model.dart';
+import 'view_models/game_summary_view_model.dart';
 import 'view_models/settings_view_model.dart';
 import 'view_models/storybook_view_model.dart';
 import 'view_models/vocabulary_game_view_model.dart';
@@ -148,6 +151,12 @@ Future<void> main() async {
         Provider<VocabularyRepository>(
           create: (_) => FirestoreVocabularyRepository(),
         ),
+        Provider<GameSummaryRepository>(
+          create: (context) => FirestoreGameSummaryRepository(
+            geminiService: context.read<GenerativeAIService>(),
+            vocabularyRepository: context.read<VocabularyRepository>(),
+          ),
+        ),
 
         // Domain Services
         Provider<VocabularyDifficultyService>(
@@ -178,6 +187,11 @@ Future<void> main() async {
             vocabularyRepository: context.read<VocabularyRepository>(),
             storyRepository: context.read<StoryRepository>(),
             ttsService: context.read<TextToSpeechService>(),
+          ),
+        ),
+        ChangeNotifierProvider<GameSummaryViewModel>(
+          create: (context) => GameSummaryViewModel(
+            repository: context.read<GameSummaryRepository>(),
           ),
         ),
       ],

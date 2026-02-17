@@ -1348,4 +1348,151 @@ Generate the story now:
       return null;
     }
   }
+
+  /// Generate AI summary of child's vocabulary game performance.
+  ///
+  /// Analyzes game metrics and returns structured summary with:
+  /// - Performance stats (accuracy, difficulty progression, time spent)
+  /// - Learning recommendations (focus areas, next steps)
+  /// - Narrative summary (personalized story of child's progress)
+  ///
+  /// Returns YAML-parsed map with keys: 'performance_stats', 'recommendations', 'narrative'
+  Future<Map<String, dynamic>?> generateGameSummary({
+    required String childName,
+    required List<Map<String, dynamic>> gameMetrics,
+    required String language,
+  }) async {
+    if (gameMetrics.isEmpty) {
+      Logger.warning('No game metrics provided for summary generation');
+      return null;
+    }
+
+    // Calculate aggregated metrics
+    int totalWords = 0;
+    int correctWords = 0;
+    double totalAccuracy = 0;
+    int minDifficulty = 3;
+    int maxDifficulty = 1;
+    int totalTimeSeconds = 0;
+
+    for (final metric in gameMetrics) {
+      totalWords += metric['total_words'] as int? ?? 0;
+      correctWords += metric['correct_words'] as int? ?? 0;
+      totalAccuracy += metric['accuracy_percentage'] as double? ?? 0;
+      totalTimeSeconds += metric['total_duration_seconds'] as int? ?? 0;
+
+      final startLevel = metric['session_difficulty_start_level'] as int? ?? 2;
+      final endLevel = metric['session_difficulty_end_level'] as int? ?? 2;
+
+      minDifficulty = startLevel < minDifficulty ? startLevel : minDifficulty;
+      maxDifficulty = endLevel > maxDifficulty ? endLevel : maxDifficulty;
+    }
+
+    final avgAccuracy = gameMetrics.isNotEmpty
+        ? totalAccuracy / gameMetrics.length
+        : 0;
+    final difficultyProgression = maxDifficulty > minDifficulty
+        ? 'improving'
+        : maxDifficulty < minDifficulty
+        ? 'decreasing'
+        : 'stable';
+
+    final prompt =
+        '''
+Analyze this child's vocabulary learning performance and provide structured feedback.
+
+Child's Name: $childName
+Language: $language
+Games Played: ${gameMetrics.length}
+Total Words Learned: $totalWords
+Correct Answers: $correctWords
+Average Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
+Difficulty Progression: $difficultyProgression (from level $minDifficulty to $maxDifficulty)
+Total Practice Time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
+
+IMPORTANT: Respond ONLY with YAML format, no markdown code blocks. Include these sections:
+
+performance_stats: |
+  - Summarize the child's demonstrated performance (accuracy, word count, time investment)
+  - Highlight any improvements or patterns observed
+  - Compare difficulty levels achieved
+
+recommendations: |
+  - List 2-3 specific focus areas based on performance gaps
+  - Suggest types of words to practice next (e.g., "technical terms", "action verbs")
+  - Recommend practice frequency or difficulty adjustments
+  
+narrative: |
+  Write 2-3 sentences in $language as a warm, encouraging message celebrating the child's progress.
+  Address them by their name and reference specific improvements.
+  Keep tone age-appropriate and motivating.
+
+Response (YAML only, no code blocks):
+''';
+
+    try {
+      final response = await http.post(
+        Uri.parse(
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+        ),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt},
+              ],
+            },
+          ],
+          'generationConfig': {
+            'temperature': 0.7,
+            'topP': 0.95,
+            'maxOutputTokens': 1024,
+          },
+        }),
+      );
+
+      if (response.statusCode != 200) {
+        Logger.error(
+          'Gemini API error: ${response.statusCode} - ${response.body}',
+        );
+        return null;
+      }
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final text =
+          data['candidates']?[0]?['content']?['parts']?[0]?['text']
+              as String? ??
+          '';
+
+      if (text.isEmpty) {
+        Logger.error('Empty response from Gemini for game summary');
+        return null;
+      }
+
+      // Extract YAML from response
+      final yamlContent = _extractYamlFromResponse(text);
+      if (yamlContent == null) {
+        Logger.error('Failed to extract YAML from summary response');
+        return null;
+      }
+
+      // Parse YAML to map
+      final summaryMap = _parseYamlToMap(yamlContent);
+      if (summaryMap.isEmpty) {
+        Logger.error('Failed to parse summary YAML');
+        return null;
+      }
+
+      Logger.info(
+        'Generated game summary for $childName with sections: '
+        '${summaryMap.keys.join(", ")}',
+      );
+
+      return summaryMap;
+    } catch (e) {
+      Logger.error('Error generating game summary: $e');
+      return null;
+    }
+  }
 }

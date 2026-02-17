@@ -274,32 +274,37 @@ class _StoryContent extends StatelessWidget {
                         story.outline != null &&
                         story.outline!.vocabularyWords.isNotEmpty) {
                       Logger.info('Entering vocabulary game navigation branch');
-                      
+
                       // Capture Navigator BEFORE async operations to avoid context issues
                       final navigator = Navigator.of(context);
-                      
+
                       // Fetch child profile to get difficulty preference
                       try {
-                        final firestoreService = context.read<FirestoreService>();
+                        final firestoreService = context
+                            .read<FirestoreService>();
                         Logger.info('Got FirestoreService');
-                        
+
                         final childProfile = await firestoreService
                             .getChildProfile(parentUid, childId);
-                        Logger.info('Got child profile: ${childProfile != null}');
+                        Logger.info(
+                          'Got child profile: ${childProfile != null}',
+                        );
 
-                        final difficulty = childProfile?.vocabGameDifficulty ?? 2;
+                        final difficulty =
+                            childProfile?.vocabGameDifficulty ?? 2;
 
                         Logger.info(
                           'Navigating to vocabulary game with difficulty: $difficulty',
                         );
 
                         // Construct route with query parameters
-                        final vocabRoute = '/vocabulary_game?'
+                        final vocabRoute =
+                            '/vocabulary_game?'
                             'parentUid=$parentUid&'
                             'childId=$childId&'
                             'sessionId=$sessionId&'
                             'difficulty=$difficulty';
-                        
+
                         // Use captured navigator instead of context
                         navigator.pushNamed(vocabRoute);
                         Logger.info('Navigator.pushNamed called');

@@ -20,6 +20,7 @@ class VocabularyDifficultyService {
   ///
   /// Returns difficulty level (1=easy, 2=medium, 3=hard).
   Future<int> recommendDifficultyLevel(
+    String parentUid,
     String childId,
     ChildProfile childProfile,
   ) async {
@@ -32,6 +33,7 @@ class VocabularyDifficultyService {
 
       // Fetch recent game logs (last 5-10 games)
       final recentLogs = await _vocabularyRepository.getRecentVocabGameLogs(
+        parentUid,
         childId,
         10,
       );
@@ -105,11 +107,13 @@ class VocabularyDifficultyService {
   /// - totalGames: Number of games played
   /// - recommendedDifficulty: Recommended difficulty level
   Future<Map<String, dynamic>> getPerformanceSummary(
+    String parentUid,
     String childId,
     ChildProfile childProfile,
   ) async {
     try {
       final recentLogs = await _vocabularyRepository.getRecentVocabGameLogs(
+        parentUid,
         childId,
         10,
       );
@@ -142,6 +146,7 @@ class VocabularyDifficultyService {
       final avgAccuracy = totalAccuracy / recentLogs.length;
       final avgTimePerWord = totalWords > 0 ? totalAvgTime / totalWords : 0.0;
       final recommendedDifficulty = await recommendDifficultyLevel(
+        parentUid,
         childId,
         childProfile,
       );

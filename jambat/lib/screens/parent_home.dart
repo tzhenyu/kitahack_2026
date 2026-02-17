@@ -3,10 +3,57 @@ import 'package:provider/provider.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../models/app_config.dart';
+import '../models/child_profile.dart';
 import '../view_models/login_view_model.dart';
+import '../screens/game_summary_screen.dart';
 
-class ParentHome extends StatelessWidget {
+class ParentHome extends StatefulWidget {
   const ParentHome({super.key});
+
+  @override
+  State<ParentHome> createState() => _ParentHomeState();
+}
+
+class _ParentHomeState extends State<ParentHome> {
+  List<ChildProfile> _children = [];
+
+
+  @override
+  void initState() {
+    super.initState();
+    _loadChildren();
+  }
+
+  Future<void> _loadChildren() async {
+    try {
+      final auth = AuthService();
+      final currentUser = auth.currentUser;
+      if (currentUser != null) {
+        final fs = FirestoreService();
+        final children = await fs.listChildren(currentUser.uid);
+        setState(() {
+          _children = children;
+        });
+      }
+    } catch (e) {
+      // Silent failure - just don't load children
+    }
+  }
+
+  void _openSummaryScreen(String childId, String childName) {
+    final auth = AuthService();
+    final parentUid = auth.currentUser?.uid ?? '';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => GameSummaryScreen(
+          parentUid: parentUid,
+          childId: childId,
+          childName: childName,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,12 +74,41 @@ class ParentHome extends StatelessWidget {
           ),
         ],
       ),
-      body: Center(
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16.0),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Parent dashboard placeholder'),
-            const SizedBox(height: 12),
+            const Text(
+              'Parent Dashboard',
+              style: TextStyle(fontSize: 24.0, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16.0),
+
+            // Children Summary Cards Section
+            if (_children.isNotEmpty)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Your Children',
+                    style: TextStyle(
+                      fontSize: 18.0,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12.0),
+                  ..._children.map((child) => _buildChildCard(child)),
+                  const SizedBox(height: 24.0),
+                ],
+              ),
+
+            // Quick Actions
+            const Text(
+              'Quick Actions',
+              style: TextStyle(fontSize: 18.0, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12.0),
             ElevatedButton.icon(
               onPressed: () {
                 // Placeholder for Chatbot
@@ -47,17 +123,17 @@ class ParentHome extends StatelessWidget {
                 foregroundColor: Colors.white,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 12.0),
             ElevatedButton(
               onPressed: () => Navigator.pushNamed(context, '/pin_setup'),
               child: const Text('Set Parent PIN'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 8.0),
             ElevatedButton(
               onPressed: () => Navigator.pushNamed(context, '/onboarding'),
               child: const Text('Add Child Profile'),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 8.0),
             ElevatedButton(
               onPressed: () async {
                 // persist last_mode = 'child' before navigating
@@ -78,6 +154,47 @@ class ParentHome extends StatelessWidget {
                 navigator.pushNamed('/select_child');
               },
               child: const Text('Switch to Child Mode (select)'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Build a card for each child with summary button.
+  Widget _buildChildCard(ChildProfile child) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12.0),
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  child.name,
+                  style: const TextStyle(
+                    fontSize: 16.0,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4.0),
+                Text(
+                  'View progress and insights',
+                  style: TextStyle(fontSize: 12.0, color: Colors.grey[600]),
+                ),
+              ],
+            ),
+            ElevatedButton.icon(
+              onPressed: () => _openSummaryScreen(child.id ?? '', child.name),
+              icon: const Icon(Icons.assessment),
+              label: const Text('Summary'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.blue[600],
+                foregroundColor: Colors.white,
+              ),
             ),
           ],
         ),

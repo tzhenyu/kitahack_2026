@@ -840,6 +840,7 @@ void _loadStory() {
 | **Vocabulary Game** | ✅ **Complete** | `screens/vocabulary_game_screen.dart`, `view_models/vocabulary_game_view_model.dart`, `widgets/drop_zone_widget.dart`, `repositories/vocabulary_repository.dart` | **Fully functional drag-and-drop word assembly game**. Launches after story completion. Features: difficulty progression (30s/20s/10s timers), retry system (15s), TTS pronunciation, horizontal scrolling drop zones, auto-advance with 2s achievement screen, double-pop navigation, Firestore metrics logging. **Critical patterns**: State reset on load (_isGameComplete flag), parentUid parameter fix, addPostFrameCallback loading pattern. |
 | **Content Manager** | ✅ Complete | `repositories/firestore_story_repository.dart` | **Full AI pipeline**, buffer management, parallel processing |
 | **Word Timing System** | ✅ **Recent** | `models/word_timing.dart`, `services/word_timing_service.dart` | **Audio synchronization** for text highlighting during playback |
+
 | **Audio Parallelization** | ✅ **Recent** | `services/gemini_service.dart` (_generateAudioWithRetry) | **Max 3 concurrent audio batches**, exponential backoff retry (1s, 2s, 4s), **graceful partial failures** (some pages can skip audio) |
 | **Optional Audio Generation** | ✅ **New** | `models/preferences.dart`, `repositories/firestore_story_repository.dart` | **Audio is now optional** via `GamePreferences.enableAudio` flag (default: `false`). Reduces generation time from 45-62s to 30-40s. See [AUDIO_CONFIGURATION.md](../AUDIO_CONFIGURATION.md) for details. |
 | **YAML Content Generation** | ✅ **Phase 5** | `services/gemini_service.dart`, `test/yaml_parsing_test.dart` | **JSON→YAML switch**, literal block scalars, 4-pattern extraction, full Unicode support, **76+ tests passing** |
@@ -1046,6 +1047,462 @@ if (viewModel.totalWords > 0 && viewModel.currentWordIndex >= viewModel.totalWor
 - **Layout overflow**: Use scrollable containers for variable-length content
 - **Completion detection**: Use explicit boolean flags instead of index math
 - **Multi-screen exit**: Chain pop operations for nested navigation
+
+### AI Summary Implementation
+
+**Purpose**: On-demand AI analysis of vocabulary game metrics to provide parents with personalized learning insights about their children's progress.
+
+**Files Created**:
+- [lib/models/metrics_snapshot.dart](lib/models/metrics_snapshot.dart): Aggregated performance data
+- [lib/models/summary_content.dart](lib/models/summary_content.dart): Structured AI response (3 sections)
+- [lib/models/game_summary.dart](lib/models/game_summary.dart): Complete summary with metrics
+- [lib/repositories/game_summary_repository.dart](lib/repositories/game_summary_repository.dart): Abstract interface
+- [lib/repositories/firestore_game_summary_repository.dart](lib/repositories/firestore_game_summary_repository.dart): Firestore implementation
+- [lib/view_models/game_summary_view_model.dart](lib/view_models/game_summary_view_model.dart): State management
+- [lib/screens/game_summary_screen.dart](lib/screens/game_summary_screen.dart): UI for viewing summaries
+- [lib/screens/parent_home.dart](lib/screens/parent_home.dart) (updated): Added child cards with summary buttons
+
+**Data Flow**:
+
+```
+Parent clicks "Summary" on child card
+    ↓
+GameSummaryScreen loads (GameSummaryViewModel)
+    ↓
+GameSummaryRepository.generateAndSaveSummary()
+    ├─ VocabularyRepository.getRecentVocabGameLogs(parentUid, childId, limit=10)
+    ├─ _aggregateMetrics(gameLogs) → MetricsSnapshot
+    │   └─ Calculate: avgAccuracy, totalWords, difficultyProgression
+    ├─ GeminiService.generateGameSummary(childName, metrics, language)
+    │   └─ YAML response with 3 sections:
+    │       ├─ performance_stats (accuracy %, improvement, difficulty level)
+    │       ├─ recommendations (focus areas, next skill steps)
+    │       └─ narrative (personalized story of progress in child's language)
+    ├─ Parse YAML → SummaryContent
+    ├─ Create GameSummary object with content + metrics
+    └─ Save to Firestore: users/{parentUid}/children/{childId}/summary_logs/{id}
+    ↓
+Display summary with 3 formatted sections + performance metrics
+```
+
+**Summary Sections** (displayed on [GameSummaryScreen](lib/screens/game_summary_screen.dart)):
+
+1. **Narrative** (🎯 Progress Story)
+   - Personalized 2-3 sentence message in child's language
+   - Celebrates specific improvements
+   - Example: "Zain, you're doing amazing with technical words! Your accuracy improved by 15% this week."
+
+2. **Performance Stats** (📊)
+   - Cards showing: Games completed, Words learned, Accuracy %, Practice time, Difficulty progression
+   - Calculated from MetricsSnapshot aggregation
+
+3. **Recommendations** (💡)
+   - Bulleted focus areas based on performance gaps
+   - Suggested word types to practice
+   - Difficulty adjustment suggestions
+   - Example: "Focus on action verbs • Try medium difficulty next • Practice 2x per day for faster progress"
+
+**Model Serialization Pattern**:
+
+```dart
+// MetricsSnapshot: Aggregates data from 10 games
+class MetricsSnapshot {
+  final int totalGames;
+  final int totalWords;
+  final double averageAccuracy;
+  final int startingDifficulty;    // Level at first game
+  final int endingDifficulty;      // Level at last game
+  final int totalDurationSeconds;
+  final int correctWords;
+  final int failedWords;
+  
+  String get difficultyProgression {
+    if (endingDifficulty > startingDifficulty) return 'increasing';
+    if (endingDifficulty < startingDifficulty) return 'decreasing';
+    return 'stable';
+  }
+}
+
+// SummaryContent: Structured YAML response from Gemini
+class SummaryContent {
+  final String performanceStats;
+  final String recommendations;
+  final String narrative;
+  
+  bool get isValid => performanceStats.isNotEmpty && 
+                      recommendations.isNotEmpty && 
+                      narrative.isNotEmpty;
+}
+
+// GameSummary: Complete summary stored in Firestore
+class GameSummary {
+  final String id;
+  final String childId;
+  final String childName;
+  final String summaryText;           // narrative (shown on home screen)
+  final SummaryContent? content;      // Full 3-section response
+  final MetricsSnapshot? metricsSnapshot;
+  final DateTime generatedAt;
+  final int gameCount;                // How many games analyzed (default: 10)
+}
+```
+
+**Firestore Structure**:
+
+```
+users/{parentUid}/
+└─ children/{childId}/
+   ├─ game_logs/                  # Existing vocab game metrics
+   │   └─ {sessionId}
+   └─ summary_logs/               # ← NEW: AI-generated summaries
+       └─ {summaryId}
+           ├─ child_id: string
+           ├─ child_name: string
+           ├─ summary_text: string (narrative for quick preview)
+           ├─ content: {                # Full structured response
+           │   └─ performance_stats, recommendations, narrative
+           ├─ metrics_snapshot: {       # Aggregated stats
+           │   └─ totalGames, totalWords, averageAccuracy, etc.
+           ├─ generated_at: Timestamp
+           ├─ period: string ("session", "daily", "weekly")
+           └─ game_count: int
+```
+
+**GeminiService Integration** ([lib/services/gemini_service.dart](lib/services/gemini_service.dart)):
+
+```dart
+/// Generate game summary from metrics
+Future<Map<String, dynamic>?> generateGameSummary({
+  required String childName,
+  required List<Map<String, dynamic>> gameMetrics,
+  required String language,
+}) async {
+  // Aggregate metrics to provide context
+  final totalWords = gameMetrics.fold<int>(0, (sum, m) => sum + (m['total_words'] as int? ?? 0));
+  final avgAccuracy = gameMetrics.fold<double>(0, (sum, m) => sum + (m['accuracy_percentage'] as double? ?? 0)) / gameMetrics.length;
+  
+  final prompt = '''
+Analyze this child's vocabulary game performance and provide structured feedback.
+Child's Name: $childName
+Language: $language
+Games Played: ${gameMetrics.length}
+Total Words Learned: $totalWords
+Average Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
+
+IMPORTANT: Respond ONLY with YAML format (no markdown code blocks).
+
+performance_stats: |
+  - Performance summary and patterns
+  - Improvements observed
+  - Difficulty level assessment
+
+recommendations: |
+  - 2-3 specific focus areas
+  - Suggested practice types
+  - Frequency recommendations
+
+narrative: |
+  Write 2-3 sentences in $language as an encouraging message to $childName.
+  Reference specific improvements and use age-appropriate tone.
+''';
+
+  // Call Gemini API
+  final response = await http.post(...);
+  
+  // Extract YAML (use existing _extractYamlFromResponse() method)
+  final yamlContent = _extractYamlFromResponse(response);
+  
+  // Parse YAML to map (use existing _parseYamlToMap() method)
+  final summaryMap = _parseYamlToMap(yamlContent);
+  
+  return summaryMap;
+}
+```
+
+**Repository Implementation** ([FirestoreGameSummaryRepository](lib/repositories/firestore_game_summary_repository.dart)):
+
+```dart
+Future<GameSummary?> generateAndSaveSummary({
+  required String parentUid,
+  required String childId,
+  required String childName,
+  required int gameLimit,  // Default: 10
+}) async {
+  // 1. Fetch recent game logs
+  final gameLogs = await _vocabularyRepository.getRecentVocabGameLogs(parentUid, childId, gameLimit);
+  if (gameLogs == null || gameLogs.isEmpty) return null;
+  
+  // 2. Aggregate metrics
+  final metricsSnapshot = _aggregateMetrics(gameLogs);
+  
+  // 3. Get child's language
+  final childDoc = await _firestore.collection('users')
+    .doc(parentUid).collection('children').doc(childId).get();
+  final language = childDoc['mother_tongue'] as String? ?? 'English';
+  
+  // 4. Call Gemini AI
+  final summaryMap = await _geminiService.generateGameSummary(
+    childName: childName,
+    gameMetrics: gameLogs,
+    language: language,
+  );
+  if (summaryMap == null) return null;
+  
+  // 5. Create content + summary objects
+  final content = SummaryContent.fromYamlMap(summaryMap);
+  final summary = GameSummary(
+    id: 'summary_${DateTime.now().millisecondsSinceEpoch}',
+    childId: childId,
+    childName: childName,
+    summaryText: content.narrative,  // For quick preview
+    content: content,
+    metricsSnapshot: metricsSnapshot,
+    generatedAt: DateTime.now(),
+    gameCount: gameLogs.length,
+  );
+  
+  // 6. Save to Firestore
+  await saveSummary(parentUid: parentUid, childId: childId, summary: summary);
+  
+  return summary;
+}
+
+/// Helper: Aggregate metrics from game logs
+MetricsSnapshot _aggregateMetrics(List<Map<String, dynamic>> gameLogs) {
+  int totalWords = 0, correctWords = 0, totalTime = 0;
+  double totalAccuracy = 0;
+  int minDifficulty = 3, maxDifficulty = 1;
+  
+  for (final log in gameLogs) {
+    totalWords += log['total_words'] as int? ?? 0;
+    correctWords += log['correct_words'] as int? ?? 0;
+    totalAccuracy += log['accuracy_percentage'] as double? ?? 0;
+    totalTime += log['total_duration_seconds'] as int? ?? 0;
+    
+    final startLevel = log['session_difficulty_start_level'] as int? ?? 2;
+    final endLevel = log['session_difficulty_end_level'] as int? ?? 2;
+    if (startLevel < minDifficulty) minDifficulty = startLevel;
+    if (endLevel > maxDifficulty) maxDifficulty = endLevel;
+  }
+  
+  return MetricsSnapshot(
+    totalGames: gameLogs.length,
+    totalWords: totalWords,
+    averageAccuracy: (totalAccuracy / gameLogs.length).toDouble(),
+    startingDifficulty: minDifficulty,
+    endingDifficulty: maxDifficulty,
+    totalDurationSeconds: totalTime,
+    correctWords: correctWords,
+    failedWords: totalWords - correctWords,
+  );
+}
+```
+
+**ViewModel Pattern** ([GameSummaryViewModel](lib/view_models/game_summary_view_model.dart)):
+
+```dart
+class GameSummaryViewModel extends ChangeNotifier {
+  final GameSummaryRepository _repository;
+  
+  GameSummary? _summary;
+  bool _isLoading = false;
+  String? _errorMessage;
+  
+  GameSummary? get summary => _summary;
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+  
+  /// On-demand summary generation
+  Future<bool> generateSummary({
+    required String parentUid,
+    required String childId,
+    required String childName,
+    int gameLimit = 10,
+  }) async {
+    _setLoading(true);
+    _clearError();
+    
+    try {
+      final result = await _repository.generateAndSaveSummary(
+        parentUid: parentUid,
+        childId: childId,
+        childName: childName,
+        gameLimit: gameLimit,
+      );
+      
+      if (result == null) {
+        _setError('Failed to generate summary. Please try again.');
+        return false;
+      }
+      
+      _summary = result;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _setError('An error occurred: $e');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+  
+  /// Load cached summary from Firestore
+  Future<bool> loadLatestSummary({
+    required String parentUid,
+    required String childId,
+  }) async {
+    _setLoading(true);
+    _clearError();
+    
+    try {
+      final result = await _repository.getLatestSummary(
+        parentUid: parentUid,
+        childId: childId,
+      );
+      
+      if (result == null) {
+        _setError('No summary found. Generate one first.');
+        return false;
+      }
+      
+      _summary = result;
+      notifyListeners();
+      return true;
+    } catch (e) {
+      _setError('Failed to load summary');
+      return false;
+    } finally {
+      _setLoading(false);
+    }
+  }
+}
+```
+
+**Screen UI Pattern** ([GameSummaryScreen](lib/screens/game_summary_screen.dart)):
+
+```dart
+class GameSummaryScreen extends StatefulWidget {
+  final String parentUid;
+  final String childId;
+  final String childName;
+}
+
+class _GameSummaryScreenState extends State<GameSummaryScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<GameSummaryViewModel>().loadLatestSummary(
+        parentUid: widget.parentUid,
+        childId: widget.childId,
+      );
+    });
+  }
+  
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('${widget.childName}\'s Progress')),
+      body: Consumer<GameSummaryViewModel>(
+        builder: (context, viewModel, _) {
+          // Loading state: Show spinner
+          // Error state: Show error + retry button
+          // Summary state: Show 3 sections + stats + "Generate New Summary" button
+          
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSection('🎯 Progress Story', summary.content!.narrative),
+                _buildStatsSection(summary.metricsSnapshot),
+                _buildSection('💡 Recommendations', summary.content!.recommendations),
+                ElevatedButton.icon(
+                  onPressed: _generateNewSummary,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Generate New Summary'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+```
+
+**ParentHome Integration** ([parent_home.dart](lib/screens/parent_home.dart)):
+
+```dart
+@override
+void initState() {
+  super.initState();
+  _loadChildren();  // Fetch list of children
+}
+
+Widget _buildChildCard(ChildProfile child) {
+  return Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(child.name, style: const TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold)),
+              Text('View progress and insights'),
+            ],
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => GameSummaryScreen(
+                  parentUid: auth.currentUser!.uid,
+                  childId: child.id!,
+                  childName: child.name,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.assessment),
+            label: const Text('Summary'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+```
+
+**Dependency Injection** ([main.dart](lib/main.dart)):
+
+```dart
+Provider<GameSummaryRepository>(
+  create: (context) => FirestoreGameSummaryRepository(
+    geminiService: context.read<GenerativeAIService>(),
+    vocabularyRepository: context.read<VocabularyRepository>(),
+  ),
+),
+ChangeNotifierProvider<GameSummaryViewModel>(
+  create: (context) => GameSummaryViewModel(
+    repository: context.read<GameSummaryRepository>(),
+  ),
+),
+```
+
+**Testing** (33 passing tests):
+- [test/models/game_summary_test.dart](test/models/game_summary_test.dart): MetricsSnapshot, SummaryContent, GameSummary serialization
+- [test/view_models/game_summary_view_model_test.dart](test/view_models/game_summary_view_model_test.dart): Loading, error handling, listener notifications
+
+**Key Implementation Notes**:
+- ✅ **On-demand only**: Parents control when summaries are generated, no background processing
+- ✅ **Cached in Firestore**: Summaries stored under `summary_logs` for quick re-viewing
+- ✅ **Language-aware**: AI response generated in child's native language
+- ✅ **Error handling**: Graceful degradation if Gemini calls fail or no games exist
+- ✅ **Non-blocking**: Async/await with proper loading UI feedback
+- ✅ **Recent games only**: Analyzes last 10 games for relevance (configurable)
+- ✅ **Follow patterns**: Matches existing MVVM + Repository + YAML-based generation patterns
 
 ### Critical Development Patterns
 

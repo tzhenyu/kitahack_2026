@@ -137,7 +137,7 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
           // Game complete state
           if (viewModel.isGameComplete) {
             print('[VOCAB] isGameComplete=true, isFinishing=$_isFinishing');
-            
+
             // Save metrics and navigate (only once)
             if (!_isFinishing) {
               _isFinishing = true;
@@ -157,7 +157,9 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
                   print('[VOCAB] Popping screens...');
                   if (mounted) {
                     // Pop vocabulary game screen, then storybook screen
-                    Navigator.of(context)..pop()..pop();
+                    Navigator.of(context)
+                      ..pop()
+                      ..pop();
                     print('[VOCAB] Navigation complete');
                   } else {
                     print('[VOCAB] Context not mounted, cannot navigate');
@@ -280,7 +282,9 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
     }
 
     // Debug logging
-    print('Building game area for word: ${currentWord.word} (${currentWord.word.length} letters)');
+    print(
+      'Building game area for word: ${currentWord.word} (${currentWord.word.length} letters)',
+    );
 
     return Column(
       children: [

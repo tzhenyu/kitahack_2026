@@ -228,7 +228,8 @@ class FirestoreStoryRepository implements StoryRepository {
         priority: 2,
         createdAt: DateTime.now(),
         generatedAt: DateTime.now(),
-        outline: narrative.outline, // Use UPDATED outline with vocabulary words from narrative
+        outline: narrative
+            .outline, // Use UPDATED outline with vocabulary words from narrative
       );
 
       final totalDuration = DateTime.now().difference(startTime).inSeconds;
@@ -257,9 +258,11 @@ class FirestoreStoryRepository implements StoryRepository {
       Logger.info('Caching story: ${story.id}');
 
       final storyMap = story.toMap();
-      
+
       // Debug: Check what's in the map BEFORE sanitization
-      Logger.info('Story map keys BEFORE sanitization: ${storyMap.keys.join(", ")}');
+      Logger.info(
+        'Story map keys BEFORE sanitization: ${storyMap.keys.join(", ")}',
+      );
       Logger.info('Has outline in map: ${storyMap.containsKey('outline')}');
       if (storyMap['outline'] != null) {
         final outline = storyMap['outline'] as Map<String, dynamic>?;
@@ -272,13 +275,19 @@ class FirestoreStoryRepository implements StoryRepository {
 
       // Deep sanitize the data to remove any problematic nested structures
       final sanitizedMap = _sanitizeForFirestore(storyMap);
-      
+
       // Debug: Check what survived sanitization
-      Logger.info('Sanitized map keys AFTER sanitization: ${sanitizedMap.keys.join(", ")}');
-      Logger.info('Has vocabulary_words after sanitization: ${sanitizedMap.containsKey('vocabulary_words')}');
+      Logger.info(
+        'Sanitized map keys AFTER sanitization: ${sanitizedMap.keys.join(", ")}',
+      );
+      Logger.info(
+        'Has vocabulary_words after sanitization: ${sanitizedMap.containsKey('vocabulary_words')}',
+      );
       if (sanitizedMap['vocabulary_words'] != null) {
         final vocabList = sanitizedMap['vocabulary_words'] as List?;
-        Logger.info('Vocabulary words count after sanitization: ${vocabList?.length ?? 0}');
+        Logger.info(
+          'Vocabulary words count after sanitization: ${vocabList?.length ?? 0}',
+        );
       }
 
       // Validate the story data before saving
@@ -327,13 +336,16 @@ class FirestoreStoryRepository implements StoryRepository {
             .map((word) => word.toMap())
             .toList();
         firestoreDoc['vocabulary_words'] = vocabMaps;
-        Logger.info('Added ${vocabMaps.length} vocabulary_words DIRECTLY from story.outline');
+        Logger.info(
+          'Added ${vocabMaps.length} vocabulary_words DIRECTLY from story.outline',
+        );
       } else {
         Logger.warning('No vocabulary words in story.outline');
       }
-      
+
       // Legacy: Also check sanitizedMap (shouldn't be needed but kept as fallback)
-      if (sanitizedMap['vocabulary_words'] != null && !firestoreDoc.containsKey('vocabulary_words')) {
+      if (sanitizedMap['vocabulary_words'] != null &&
+          !firestoreDoc.containsKey('vocabulary_words')) {
         firestoreDoc['vocabulary_words'] =
             sanitizedMap['vocabulary_words'] as List;
         Logger.info('Added vocabulary_words from sanitizedMap (fallback)');
