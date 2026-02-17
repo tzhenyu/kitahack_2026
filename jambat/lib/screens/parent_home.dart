@@ -17,7 +17,6 @@ class ParentHome extends StatefulWidget {
 class _ParentHomeState extends State<ParentHome> {
   List<ChildProfile> _children = [];
 
-
   @override
   void initState() {
     super.initState();

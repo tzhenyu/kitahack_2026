@@ -33,11 +33,13 @@ class GameSummary {
     try {
       print('[DEBUG] GameSummary.fromMap called with id=$id');
       print('[DEBUG] Map keys: ${map.keys}');
-      print('[DEBUG] generated_at type: ${map['generated_at'].runtimeType}, value: ${map['generated_at']}');
-      
+      print(
+        '[DEBUG] generated_at type: ${map['generated_at'].runtimeType}, value: ${map['generated_at']}',
+      );
+
       final parsedGeneratedAt = _parseGeneratedAt(map['generated_at']);
       print('[DEBUG] Successfully parsed generated_at: $parsedGeneratedAt');
-      
+
       return GameSummary(
         id: id,
         childId: map['child_id'] as String? ?? '',
@@ -70,22 +72,24 @@ class GameSummary {
       if (value == null) {
         return DateTime.now();
       }
-      
+
       // Firestore Timestamp
       if (value is Timestamp) {
         return value.toDate();
       }
-      
+
       // Already a DateTime
       if (value is DateTime) {
         return value;
       }
-      
+
       // Unknown type - log and fallback
       print('[DEBUG] Unexpected type for generated_at: ${value.runtimeType}');
       return DateTime.now();
     } catch (e) {
-      print('[ERROR] Failed to parse generated_at: $e, value type: ${value.runtimeType}');
+      print(
+        '[ERROR] Failed to parse generated_at: $e, value type: ${value.runtimeType}',
+      );
       return DateTime.now();
     }
   }

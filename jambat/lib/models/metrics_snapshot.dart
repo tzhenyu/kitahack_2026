@@ -47,17 +47,17 @@ class MetricsSnapshot {
   /// Parse DateTime from Firestore (handles both Timestamp and DateTime).
   static DateTime? _parseDateTime(dynamic value) {
     if (value == null) return null;
-    
+
     // Firestore Timestamp
     if (value is Timestamp) {
       return value.toDate();
     }
-    
+
     // Already a DateTime
     if (value is DateTime) {
       return value;
     }
-    
+
     // Unknown - return null
     return null;
   }

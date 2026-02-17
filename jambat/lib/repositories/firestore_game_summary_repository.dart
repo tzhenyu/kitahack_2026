@@ -159,10 +159,7 @@ class FirestoreGameSummaryRepository implements GameSummaryRepository {
           .get();
 
       return query.docs
-          .map(
-            (doc) =>
-                GameSummary.fromMap(doc.data(), doc.id),
-          )
+          .map((doc) => GameSummary.fromMap(doc.data(), doc.id))
           .toList();
     } catch (e) {
       Logger.error('Error fetching summaries: $e');

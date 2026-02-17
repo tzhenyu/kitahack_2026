@@ -45,8 +45,10 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
 
   void _generateNewSummary() {
     final viewModel = context.read<GameSummaryViewModel>();
-    final scaffoldMessenger = ScaffoldMessenger.of(context); // Capture before dialog
-    
+    final scaffoldMessenger = ScaffoldMessenger.of(
+      context,
+    ); // Capture before dialog
+
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(

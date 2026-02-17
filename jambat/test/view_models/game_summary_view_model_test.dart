@@ -162,7 +162,6 @@ void main() {
     test('loadRecentSummaries fetches multiple summaries', () async {
       final now = DateTime.now();
 
-
       // Use a simple approach to return multiple summaries
       final result = await viewModel.loadRecentSummaries(
         parentUid: 'parent_123',
