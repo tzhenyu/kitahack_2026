@@ -30,6 +30,7 @@ class FirestoreVocabularyRepository implements VocabularyRepository {
 
   @override
   Future<void> saveVocabSessionLog({
+    required String parentUid,
     required String childId,
     required String sessionId,
     required String storyId,
@@ -43,22 +44,7 @@ class FirestoreVocabularyRepository implements VocabularyRepository {
     required List<Map<String, dynamic>> wordsDetail,
   }) async {
     try {
-      Logger.info('Saving vocabulary game log for child: $childId');
-
-      // Get parent UID from child document
-      final childDoc = await _firestore
-          .collection('users')
-          .doc(childId.split('_')[0]) // Extract parent UID
-          .collection('children')
-          .doc(childId)
-          .get();
-
-      if (!childDoc.exists) {
-        Logger.error('Child document not found: $childId');
-        return;
-      }
-
-      final parentUid = childId.split('_')[0];
+      Logger.info('Saving vocabulary game log for parent: $parentUid, child: $childId');
 
       await _firestore
           .collection('users')

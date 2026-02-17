@@ -836,7 +836,8 @@ void _loadStory() {
 |--------|--------|-----------|--------|
 | **Login** | ✅ Complete | `screens/login_screen.dart`, `view_models/login_view_model.dart` | Google Auth + PIN mode switching |
 | **Gaming (Storybook)** | ✅ Complete | `screens/storybook_screen.dart`, `widgets/story_page_widget.dart` | **68 passing tests**, word highlighting system, **audio auto-advance** |
-| **Audio Auto-Advance** | ✅ **New** | `view_models/storybook_view_model.dart`, `screens/storybook_screen.dart` | Auto-advances to next page when audio completes. Skips pages without audio. User pause disables auto-advance; resume re-enables it. |
+| **Audio Auto-Advance** | ✅ Complete | `view_models/storybook_view_model.dart`, `screens/storybook_screen.dart` | Auto-advances to next page when audio completes. Skips pages without audio. User pause disables auto-advance; resume re-enables it. |
+| **Vocabulary Game** | ✅ **Complete** | `screens/vocabulary_game_screen.dart`, `view_models/vocabulary_game_view_model.dart`, `widgets/drop_zone_widget.dart`, `repositories/vocabulary_repository.dart` | **Fully functional drag-and-drop word assembly game**. Launches after story completion. Features: difficulty progression (30s/20s/10s timers), retry system (15s), TTS pronunciation, horizontal scrolling drop zones, auto-advance with 2s achievement screen, double-pop navigation, Firestore metrics logging. **Critical patterns**: State reset on load (_isGameComplete flag), parentUid parameter fix, addPostFrameCallback loading pattern. |
 | **Content Manager** | ✅ Complete | `repositories/firestore_story_repository.dart` | **Full AI pipeline**, buffer management, parallel processing |
 | **Word Timing System** | ✅ **Recent** | `models/word_timing.dart`, `services/word_timing_service.dart` | **Audio synchronization** for text highlighting during playback |
 | **Audio Parallelization** | ✅ **Recent** | `services/gemini_service.dart` (_generateAudioWithRetry) | **Max 3 concurrent audio batches**, exponential backoff retry (1s, 2s, 4s), **graceful partial failures** (some pages can skip audio) |
@@ -855,6 +856,8 @@ Parent Preferences → Content Generation → Firestore Buffer
                                               ↓
 Child Session ← Gaming Module ← Content Manager reads buffer
       ↓                              ↓
+  Story Complete → Vocabulary Game → Vocab Session Logs
+      ↓                 ↓                    ↓
   Game Logs → Summary Module  Word Highlighting (Audio Sync)
       ↓
 Parent Dashboard
@@ -867,8 +870,9 @@ Parent Dashboard
 - **Parallel Processing**: 2.7x-3.0x speedup over sequential (from ~130s to 45-62s)
 - **Audio Phase**: Reduced from 15-25s (sequential) to 5-8s (3-way parallel batches)
 - **Audio Configuration**: Controlled via `GamePreferences.enableAudio` (default: `false`)
-- **Test Coverage**: 93 tests passing, 88% coverage
+- **Test Coverage**: 93+ tests passing, 88% coverage
 - **Word Timing Accuracy**: Proportional distribution with millisecond precision
+- **Vocabulary Game**: 3-5 words per session, difficulty auto-adjusts, metrics logged to Firestore
 
 ### Build & Development Commands
 
@@ -908,6 +912,140 @@ flutter analyze
 flutter test --coverage
 genhtml coverage/lcov.info -o coverage/html
 ```
+
+### Vocabulary Game Implementation
+
+**Purpose**: Interactive drag-and-drop word assembly game using vocabulary words extracted from the story by Gemini AI.
+
+**Key Files**:
+- `lib/screens/vocabulary_game_screen.dart`: Main game UI with PageView for word progression
+- `lib/view_models/vocabulary_game_view_model.dart`: Game state, timer, difficulty progression, metrics
+- `lib/widgets/drop_zone_widget.dart`: Horizontal scrolling drop zones for letter placement
+- `lib/widgets/letter_box_widget.dart`: Draggable letter tiles
+- `lib/widgets/vocab_success_widget.dart`: Word definition overlay after correct answer
+- `lib/widgets/vocab_failure_widget.dart`: Retry/skip overlay on timer expiration
+- `lib/repositories/vocabulary_repository.dart`: Firestore metrics persistence
+
+**Game Flow**:
+1. **Launch from Story**: After finishing story, "Finish Story" button checks for vocabulary words
+2. **Word Selection**: Randomly selects 3-5 words from 8-12 AI-generated vocabulary words
+3. **Game Loop**: For each word:
+   - Show definition hint and letter count
+   - Start countdown timer (30s easy / 20s medium / 10s hard)
+   - Player drags letters into drop zone slots
+   - Submit answer when all slots filled
+   - On success: Show definition for 3s, auto-advance to next word
+   - On failure/timeout: Show retry option (15s) or skip
+   - Track metrics: time taken, retry count, difficulty level
+4. **Difficulty Progression**: After 2 consecutive successes, increase difficulty (timer decreases)
+5. **Completion**: Save metrics to Firestore, navigate back to child home
+
+**Navigation Pattern** (Critical for async navigation):
+```dart
+// CORRECT: Capture Navigator before async operations
+final navigator = Navigator.of(context);
+await someAsyncOperation();
+navigator.pushNamed('/route?param=value'); // Use query params, not arguments
+
+// WRONG: Context becomes deactivated during async
+await someAsyncOperation();
+Navigator.pushNamed(context, '/route'); // Error: deactivated widget ancestor
+```
+
+**Loading Pattern** (Prevent setState during build):
+```dart
+@override
+void initState() {
+  super.initState();
+  // Defer loading until after first frame
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    _loadGame();
+  });
+}
+```
+
+**Layout Pattern** (Handle variable-length content):
+```dart
+// Use SingleChildScrollView for horizontal overflow
+SingleChildScrollView(
+  scrollDirection: Axis.horizontal,
+  child: Row(
+    children: List.generate(wordLength, (i) => buildSlot(i)),
+  ),
+)
+```
+
+**Completion Guard** (Prevent premature finish state):
+```dart
+// Check totalWords > 0 to ensure game loaded before showing completion
+if (viewModel.totalWords > 0 && viewModel.currentWordIndex >= viewModel.totalWords) {
+  return CompletionScreen();
+}
+```
+
+### Vocabulary Game Debugging Lessons
+
+**Critical Bugs Fixed**:
+
+1. **State Reset Bug**: `_isGameComplete` flag not reset between games
+   - **Symptom**: Game immediately shows completion screen on second play
+   - **Fix**: Reset all game state in `loadVocabularyGame()`:
+   ```dart
+   _correctAnswers = 0;
+   _failedAttempts = 0;
+   _consecutiveSuccesses = 0;
+   _isGameComplete = false;
+   _wordsMetrics.clear();
+   ```
+
+2. **Firestore Path Bug**: Repository tried to extract parentUid from childId using `split('_')`
+   - **Symptom**: "Child document not found" error, metrics not saved
+   - **Fix**: Pass `parentUid` as separate parameter to `saveVocabSessionLog()`
+   ```dart
+   Future<void> saveVocabSessionLog({
+     required String parentUid, // ← Added parameter
+     required String childId,
+     // ...
+   });
+   ```
+
+3. **Navigation Context Bug**: Context deactivated during async operations
+   - **Symptom**: "Looking up deactivated widget's ancestor" error
+   - **Fix**: Capture Navigator before async:
+   ```dart
+   final navigator = Navigator.of(context);
+   await someAsyncOperation();
+   navigator.pushNamed('/route'); // Use captured reference
+   ```
+
+4. **Layout Overflow Bug**: Drop zones exceeded screen width for long words
+   - **Symptom**: RenderFlex overflow by 197+ pixels
+   - **Fix**: Wrap Row in SingleChildScrollView:
+   ```dart
+   SingleChildScrollView(
+     scrollDirection: Axis.horizontal,
+     child: Row(children: dropZones),
+   )
+   ```
+
+5. **Premature Completion Bug**: Game showed completion screen on load
+   - **Symptom**: `0 >= 0` evaluated to true before game started
+   - **Fix**: Use dedicated `_isGameComplete` flag instead of index comparison
+
+6. **Achievement Screen Flash**: Completion screen disappeared immediately
+   - **Symptom**: Screen visible for <100ms before navigation
+   - **Fix**: 2-second delay before double-pop:
+   ```dart
+   await Future.delayed(const Duration(seconds: 2));
+   Navigator.of(context)..pop()..pop(); // Close game + storybook
+   ```
+
+**Key Patterns**:
+- **State reset**: Always reset completion flags when loading new game
+- **Async navigation**: Capture Navigator before await, use query params in route strings
+- **Layout overflow**: Use scrollable containers for variable-length content
+- **Completion detection**: Use explicit boolean flags instead of index math
+- **Multi-screen exit**: Chain pop operations for nested navigation
 
 ### Critical Development Patterns
 
@@ -1005,6 +1143,60 @@ Consumer<StorybookViewModel>(
 - **No fallback stories**: User sees honest error + snackbar
 - **Atomic operations**: Either full story or none
 - **Logging**: `FallbackStoryRepository.logGenerationFailure()` for analytics
+
+#### **Async Navigation Pattern** (Critical for Multi-Step Operations)
+When navigating after async operations, **always capture Navigator before the async call**:
+
+```dart
+// CORRECT: Capture Navigator reference before async
+Widget build(BuildContext context) {
+  return ElevatedButton(
+    onPressed: () async {
+      final navigator = Navigator.of(context); // ← Capture before async
+      
+      final result = await someAsyncOperation();
+      
+      // Use captured navigator, not context
+      navigator.pushNamed('/route?param=$result');
+    },
+    child: Text('Next'),
+  );
+}
+
+// WRONG: Context becomes deactivated during async
+Widget build(BuildContext context) {
+  return ElevatedButton(
+    onPressed: () async {
+      final result = await someAsyncOperation();
+      
+      // ERROR: Looking up deactivated widget's ancestor
+      Navigator.pushNamed(context, '/route'); // ✗ Fails
+    },
+    child: Text('Next'),
+  );
+}
+```
+
+**Route Parameters**: Use query strings in route names, not arguments Map:
+```dart
+// CORRECT: Query parameters in route string
+navigator.pushNamed('/vocabulary_game?childId=$childId&sessionId=$sessionId&difficulty=$level');
+
+// WRONG: Arguments map (won't work with onGenerateRoute)
+navigator.pushNamed('/vocabulary_game', arguments: {'childId': childId}); // ✗
+```
+
+**Defer Initial Loading**: Use `addPostFrameCallback` to prevent setState during build:
+```dart
+@override
+void initState() {
+  super.initState();
+  // Defer until after first frame to avoid setState during build
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    _loadData();
+  });
+}
+```
 
 #### **YAML-Based Content Generation** (Phase 5)
 All story outline and narrative generation uses YAML format for robust Unicode support:

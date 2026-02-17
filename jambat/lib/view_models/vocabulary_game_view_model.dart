@@ -32,6 +32,7 @@ class VocabularyGameViewModel extends ChangeNotifier {
   bool _showDefinition = false;
   bool _showFailure = false;
   String? _correctAnswer;
+  bool _isGameComplete = false;
 
   // Timer
   Timer? _timer;
@@ -68,6 +69,7 @@ class VocabularyGameViewModel extends ChangeNotifier {
   bool get showDefinition => _showDefinition;
   bool get showFailure => _showFailure;
   String? get correctAnswer => _correctAnswer;
+  bool get isGameComplete => _isGameComplete;
   List<String> get droppedLetters => List.unmodifiable(_droppedLetters);
 
   VocabularyWord? get currentWord =>
@@ -146,6 +148,13 @@ class VocabularyGameViewModel extends ChangeNotifier {
       // Set initial difficulty
       _currentDifficultyLevel = initialDifficultyLevel.clamp(1, 3);
       _sessionDifficultyStartLevel = _currentDifficultyLevel;
+
+      // Reset game state
+      _correctAnswers = 0;
+      _failedAttempts = 0;
+      _consecutiveSuccesses = 0;
+      _isGameComplete = false;
+      _wordsMetrics.clear();
 
       // Start first word
       _currentWordIndex = 0;
@@ -270,6 +279,7 @@ class VocabularyGameViewModel extends ChangeNotifier {
       notifyListeners();
     } else {
       _stopTimer();
+      _isGameComplete = true;
       Logger.info('Game complete!');
       notifyListeners();
     }
@@ -385,6 +395,7 @@ class VocabularyGameViewModel extends ChangeNotifier {
 
   /// Finish game and save metrics.
   Future<void> finishGame(
+    String parentUid,
     String childId,
     String sessionId,
     String storyId,
@@ -401,6 +412,7 @@ class VocabularyGameViewModel extends ChangeNotifier {
           : 0.0;
 
       await _vocabularyRepository.saveVocabSessionLog(
+        parentUid: parentUid,
         childId: childId,
         sessionId: sessionId,
         storyId: storyId,

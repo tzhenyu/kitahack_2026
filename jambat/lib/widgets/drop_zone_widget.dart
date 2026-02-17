@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/logger_service.dart';
 
 /// Drop zone widget for accepting dragged letters.
 ///
@@ -19,13 +20,17 @@ class DropZoneWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Logger.info('DropZone creating $targetWordLength slots');
     return Container(
       padding: const EdgeInsets.all(16.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: List.generate(targetWordLength, (index) {
-          return _buildDropSlot(index);
-        }),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.start,
+          children: List.generate(targetWordLength, (index) {
+            return _buildDropSlot(index);
+          }),
+        ),
       ),
     );
   }

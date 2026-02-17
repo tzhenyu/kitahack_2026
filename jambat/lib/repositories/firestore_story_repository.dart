@@ -228,7 +228,7 @@ class FirestoreStoryRepository implements StoryRepository {
         priority: 2,
         createdAt: DateTime.now(),
         generatedAt: DateTime.now(),
-        outline: outline, // Store outline in final story
+        outline: narrative.outline, // Use UPDATED outline with vocabulary words from narrative
       );
 
       final totalDuration = DateTime.now().difference(startTime).inSeconds;
@@ -257,9 +257,29 @@ class FirestoreStoryRepository implements StoryRepository {
       Logger.info('Caching story: ${story.id}');
 
       final storyMap = story.toMap();
+      
+      // Debug: Check what's in the map BEFORE sanitization
+      Logger.info('Story map keys BEFORE sanitization: ${storyMap.keys.join(", ")}');
+      Logger.info('Has outline in map: ${storyMap.containsKey('outline')}');
+      if (storyMap['outline'] != null) {
+        final outline = storyMap['outline'] as Map<String, dynamic>?;
+        Logger.info('Outline keys: ${outline?.keys.join(", ") ?? "null"}');
+        if (outline != null && outline['vocabulary_words'] != null) {
+          final vocabList = outline['vocabulary_words'] as List?;
+          Logger.info('Vocabulary words in outline: ${vocabList?.length ?? 0}');
+        }
+      }
 
       // Deep sanitize the data to remove any problematic nested structures
       final sanitizedMap = _sanitizeForFirestore(storyMap);
+      
+      // Debug: Check what survived sanitization
+      Logger.info('Sanitized map keys AFTER sanitization: ${sanitizedMap.keys.join(", ")}');
+      Logger.info('Has vocabulary_words after sanitization: ${sanitizedMap.containsKey('vocabulary_words')}');
+      if (sanitizedMap['vocabulary_words'] != null) {
+        final vocabList = sanitizedMap['vocabulary_words'] as List?;
+        Logger.info('Vocabulary words count after sanitization: ${vocabList?.length ?? 0}');
+      }
 
       // Validate the story data before saving
       _validateStoryDataForFirestore(sanitizedMap);
@@ -301,11 +321,22 @@ class FirestoreStoryRepository implements StoryRepository {
         firestoreDoc['metadata'] = Map<String, dynamic>.from(metadata);
       }
 
-      // Add vocabulary_words if present
-      if (sanitizedMap['vocabulary_words'] != null) {
+      // Extract vocabulary_words DIRECTLY from story.outline (bypass sanitization issues)
+      if (story.outline != null && story.outline!.vocabularyWords.isNotEmpty) {
+        final vocabMaps = story.outline!.vocabularyWords
+            .map((word) => word.toMap())
+            .toList();
+        firestoreDoc['vocabulary_words'] = vocabMaps;
+        Logger.info('Added ${vocabMaps.length} vocabulary_words DIRECTLY from story.outline');
+      } else {
+        Logger.warning('No vocabulary words in story.outline');
+      }
+      
+      // Legacy: Also check sanitizedMap (shouldn't be needed but kept as fallback)
+      if (sanitizedMap['vocabulary_words'] != null && !firestoreDoc.containsKey('vocabulary_words')) {
         firestoreDoc['vocabulary_words'] =
             sanitizedMap['vocabulary_words'] as List;
-        Logger.info('Added vocabulary_words to Firestore document');
+        Logger.info('Added vocabulary_words from sanitizedMap (fallback)');
       }
 
       // Rebuild pages array explicitly
@@ -370,22 +401,37 @@ class FirestoreStoryRepository implements StoryRepository {
 
       // Extract vocabulary words from outline and store as separate field
       if (key == 'outline') {
-        Logger.info('Extracting vocabulary words from outline');
+        Logger.info('Processing outline field in sanitization');
+        Logger.info('Outline value type: ${value.runtimeType}');
         if (value is Map<String, dynamic>) {
           final outlineMap = value;
+          Logger.info('Outline map keys: ${outlineMap.keys.join(", ")}');
+          Logger.info(
+            'Has vocabulary_words: ${outlineMap.containsKey('vocabulary_words')}',
+          );
           if (outlineMap['vocabulary_words'] is List) {
             final vocabList = outlineMap['vocabulary_words'] as List;
+            Logger.info('Vocabulary list length: ${vocabList.length}');
             final vocabMaps = vocabList
                 .where((v) => v is Map<String, dynamic>)
                 .map(
                   (v) => Map<String, dynamic>.from(v as Map<String, dynamic>),
                 )
                 .toList();
+            Logger.info('Filtered vocabulary maps: ${vocabMaps.length}');
             if (vocabMaps.isNotEmpty) {
               sanitized['vocabulary_words'] = vocabMaps;
               Logger.info('Extracted ${vocabMaps.length} vocabulary words');
+            } else {
+              Logger.warning('No valid vocabulary word maps found');
             }
+          } else {
+            Logger.warning(
+              'vocabulary_words is not a List or is null: ${outlineMap['vocabulary_words']?.runtimeType}',
+            );
           }
+        } else {
+          Logger.warning('Outline value is not a Map: ${value.runtimeType}');
         }
         // Skip storing the full outline to avoid nested entity issues
         continue;

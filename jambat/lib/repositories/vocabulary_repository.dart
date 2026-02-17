@@ -11,6 +11,7 @@ abstract class VocabularyRepository {
   ///
   /// Stores game performance data for AI difficulty recommendations.
   Future<void> saveVocabSessionLog({
+    required String parentUid,
     required String childId,
     required String sessionId,
     required String storyId,

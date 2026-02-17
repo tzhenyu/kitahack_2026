@@ -37,6 +37,15 @@ class StoryModel {
         .map((p) => StoryPage.fromMap(p as Map<String, dynamic>))
         .toList();
 
+    // Debug: Check what fields are available
+    print('DEBUG StoryModel.fromMap - Available fields: ${map.keys.join(", ")}');
+    print('DEBUG StoryModel.fromMap - Has outline field: ${map.containsKey('outline')}');
+    print('DEBUG StoryModel.fromMap - Has vocabulary_words field: ${map.containsKey('vocabulary_words')}');
+    if (map['vocabulary_words'] != null) {
+      final vocabWords = map['vocabulary_words'] as List?;
+      print('DEBUG StoryModel.fromMap - vocabulary_words count: ${vocabWords?.length ?? 0}');
+    }
+
     // Deserialize outline if present
     StoryOutline? outline;
     if (map['outline'] != null) {
@@ -44,9 +53,11 @@ class StoryModel {
         map['outline'] as Map<String, dynamic>,
         '${id}_outline',
       );
+      print('DEBUG: Loaded outline from outline field');
     } else if (map['vocabulary_words'] != null) {
       // Reconstruct minimal outline from vocabulary_words field
       // (used when loading from Firestore where full outline is not stored)
+      print('DEBUG: Reconstructing outline from vocabulary_words field');
       outline = StoryOutline.fromMap({
         'title': map['title'] ?? 'Untitled',
         'description': map['description'] ?? '',
@@ -55,8 +66,12 @@ class StoryModel {
         'vocabulary_words': map['vocabulary_words'],
         'art_style_instruction': '',
         'color_palette': '',
-        'visual_seed': '',
+        'visual_seed': 0,
+        'created_at': DateTime.now().toIso8601String(),
       }, '${id}_outline');
+      print('DEBUG: Reconstructed outline with ${outline.vocabularyWords.length} vocabulary words');
+    } else {
+      print('DEBUG: No outline or vocabulary_words found - outline will be null');
     }
 
     return StoryModel(
@@ -84,8 +99,9 @@ class StoryModel {
     'priority': priority,
     if (createdAt != null) 'created_at': Timestamp.fromDate(createdAt!),
     if (generatedAt != null) 'generated_at': Timestamp.fromDate(generatedAt!),
-    // Note: outline is excluded from Firestore storage to avoid nested array issues
-    // The outline has already been used to generate the narrative and images
+    // Include outline so _sanitizeForFirestore can extract vocabulary_words
+    // The full outline will be filtered out, but vocabulary_words will be preserved
+    if (outline != null) 'outline': outline!.toMap(),
   };
 
   int get pageCount => pages.length;

@@ -33,11 +33,15 @@ class VocabularyGameScreen extends StatefulWidget {
 class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
   final PageController _pageController = PageController();
   List<String> _availableLetters = [];
+  bool _isFinishing = false; // Flag to prevent multiple navigation calls
 
   @override
   void initState() {
     super.initState();
-    _loadGame();
+    // Defer loading until after first build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadGame();
+    });
   }
 
   void _loadGame() {
@@ -131,19 +135,41 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
           }
 
           // Game complete state
-          if (viewModel.currentWordIndex >= viewModel.totalWords) {
-            // Save metrics and navigate
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              viewModel
-                  .finishGame(
+          if (viewModel.isGameComplete) {
+            print('[VOCAB] isGameComplete=true, isFinishing=$_isFinishing');
+            
+            // Save metrics and navigate (only once)
+            if (!_isFinishing) {
+              _isFinishing = true;
+              print('[VOCAB] Game complete - starting finish sequence');
+              WidgetsBinding.instance.addPostFrameCallback((_) async {
+                try {
+                  print('[VOCAB] Calling finishGame...');
+                  await viewModel.finishGame(
+                    widget.parentUid,
                     widget.childId,
                     widget.sessionId,
                     'story_id_placeholder',
-                  )
-                  .then((_) {
+                  );
+                  print('[VOCAB] finishGame completed, waiting 2 seconds...');
+                  // Wait 2 seconds to show achievement screen
+                  await Future.delayed(const Duration(seconds: 2));
+                  print('[VOCAB] Popping screens...');
+                  if (mounted) {
+                    // Pop vocabulary game screen, then storybook screen
+                    Navigator.of(context)..pop()..pop();
+                    print('[VOCAB] Navigation complete');
+                  } else {
+                    print('[VOCAB] Context not mounted, cannot navigate');
+                  }
+                } catch (e) {
+                  print('[VOCAB] Error finishing game: $e');
+                  if (mounted) {
                     Navigator.pop(context);
-                  });
-            });
+                  }
+                }
+              });
+            }
 
             return Center(
               child: Column(
@@ -185,6 +211,20 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
             _availableLetters = _generateAvailableLetters(currentWord.word);
           }
 
+          // Handle null currentWord (shouldn't happen after loading, but defensive)
+          if (currentWord == null) {
+            return const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircularProgressIndicator(),
+                  SizedBox(height: 16.0),
+                  Text('Loading word...'),
+                ],
+              ),
+            );
+          }
+
           // Game active state
           return Stack(
             children: [
@@ -201,14 +241,14 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
                   const SizedBox(height: 24.0),
 
                   // Main game area
-                  Expanded(child: _buildGameArea(viewModel, currentWord!)),
+                  Expanded(child: _buildGameArea(viewModel, currentWord)),
                 ],
               ),
 
               // Success overlay
               if (viewModel.showDefinition)
                 VocabSuccessWidget(
-                  word: currentWord!,
+                  word: currentWord,
                   onNext: () {
                     // Auto-advance handled by ViewModel
                   },
@@ -238,6 +278,9 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
     for (final letter in viewModel.droppedLetters) {
       availableLettersNotDropped.remove(letter);
     }
+
+    // Debug logging
+    print('Building game area for word: ${currentWord.word} (${currentWord.word.length} letters)');
 
     return Column(
       children: [
