@@ -123,7 +123,7 @@ class FirestoreStoryRepository implements StoryRepository {
       final storyId = narrative.id;
       StoryModel storyWithAudio = narrative;
       int phase2bDuration = 0;
-      
+
       if (preferences.enableAudio) {
         Logger.info('Phase 2B: Generating per-page audio with word timings...');
         final phase2bStartTime = DateTime.now();
@@ -139,7 +139,9 @@ class FirestoreStoryRepository implements StoryRepository {
           Logger.warning('Audio generation failed - continuing without audio');
           storyWithAudio = narrative; // Use story without audio
         } else if (audioResult.pages.isEmpty) {
-          Logger.warning('No pages generated during audio phase - continuing without audio');
+          Logger.warning(
+            'No pages generated during audio phase - continuing without audio',
+          );
           storyWithAudio = narrative; // Use story without audio
         } else {
           storyWithAudio = audioResult;
