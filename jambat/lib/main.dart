@@ -21,6 +21,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/child_select.dart';
 import 'screens/detach_screen.dart';
 import 'services/logger_service.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -68,7 +69,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Jambat',
-      theme: ThemeData(primarySwatch: Colors.deepPurple),
+      theme: AppTheme.lightTheme,
       initialRoute: '/',
       routes: {
         '/': (context) => const LoginScreen(),
