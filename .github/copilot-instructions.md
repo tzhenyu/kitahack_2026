@@ -845,9 +845,9 @@ void _loadStory() {
 | **Optional Audio Generation** | ✅ **New** | `models/preferences.dart`, `repositories/firestore_story_repository.dart` | **Audio is now optional** via `GamePreferences.enableAudio` flag (default: `false`). Reduces generation time from 45-62s to 30-40s. See [AUDIO_CONFIGURATION.md](../AUDIO_CONFIGURATION.md) for details. |
 | **YAML Content Generation** | ✅ **Phase 5** | `services/gemini_service.dart`, `test/yaml_parsing_test.dart` | **JSON→YAML switch**, literal block scalars, 4-pattern extraction, full Unicode support, **76+ tests passing** |
 | **Error Handling** | ✅ **Recent** | `repositories/firestore_story_repository.dart`, `view_models/storybook_view_model.dart` | **Graceful degradation**: Audio failures don't abort story. Only complete generation failure (null narrative/images) aborts. |
+| **AI Summary** | ✅ **COMPLETE** | `lib/repositories/firestore_game_summary_repository.dart`, `lib/models/{game_summary, metrics_snapshot, summary_content}.dart`, `lib/view_models/game_summary_view_model.dart`, `lib/screens/game_summary_screen.dart` | **On-demand AI analysis** of vocabulary metrics. 4-step pipeline: fetch→aggregate→AI generate→save. Parent insights in child's native language. 3-section response (narrative, stats, recommendations). **33/33 tests passing**. **All bugs fixed**: Firestore Timestamp conversion, parentUid parameter propagation, BuildContext safety patterns. |
 | **Chatbot** | 🚧 Placeholder | `screens/onboarding_screen.dart` | Basic form only; needs conversational UI + Firestore integration |
 | **Location** | ❌ Future | Dependencies commented out | Needs `LocationService` + Google Places integration |
-| **Summary** | ❌ Future | TBD | Parent analytics dashboard |
 | **Interaction** | ❌ Future | TBD | Conversation prompts + DND timer |
 
 ### Data Flow & Architecture
@@ -1047,6 +1047,102 @@ if (viewModel.totalWords > 0 && viewModel.currentWordIndex >= viewModel.totalWor
 - **Layout overflow**: Use scrollable containers for variable-length content
 - **Completion detection**: Use explicit boolean flags instead of index math
 - **Multi-screen exit**: Chain pop operations for nested navigation
+
+### AI Summary Implementation & Bug Fixes
+
+**Critical Bugs Fixed During Implementation**:
+
+1. **Firestore Timestamp Deserialization Error**
+   - **Symptom**: "type 'Timestamp' is not a subtype of type 'DateTime?' in type cast"
+   - **Root Cause**: `GameSummary.fromMap()` and `MetricsSnapshot.fromMap()` attempted direct casts of Firestore `Timestamp` objects to Dart `DateTime`
+   - **Why It Failed**: Firestore stores timestamps as special Timestamp objects with seconds + nanoseconds; require `.toDate()` conversion
+   - **Solution**: Added helper methods with proper type checking:
+   ```dart
+   static DateTime _parseGeneratedAt(dynamic value) {
+     if (value == null) return DateTime.now();
+     if (value is Timestamp) return value.toDate();  // ← KEY: Convert Timestamp
+     if (value is DateTime) return value;
+     return DateTime.now();
+   }
+   ```
+   - **Files Modified**: `models/game_summary.dart`, `models/metrics_snapshot.dart`
+   - **Lesson**: Always handle Firestore Timestamp conversion when deserializing DateTime fields
+
+2. **Repository Parameter Propagation Bug**
+   - **Symptom**: "Fetching 0 vocabulary game logs" when loading summaries
+   - **Root Cause**: `getRecentVocabGameLogs()` attempted `childId.split('_')[0]` to extract parentUid
+   - **Why It Failed**: childId is pure Firestore document ID (e.g., `QXplHislD51hEh5aikPP`), not a composite key with underscore
+   - **Impact**: Firestore queries used incorrect path, returned 0 results
+   - **Solution**: Added `parentUid` as explicit parameter to method signature across 3+ files
+   ```dart
+   // BEFORE (broken)
+   Future<List<Map<String, dynamic>>?> getRecentVocabGameLogs(String childId, int limit);
+   
+   // AFTER (fixed)
+   Future<List<Map<String, dynamic>>?> getRecentVocabGameLogs(String parentUid, String childId, int limit);
+   ```
+   - **Files Modified**: 
+     - `lib/repositories/vocabulary_repository.dart` (3 method signatures)
+     - `lib/repositories/firestore_vocabulary_repository.dart` (implementation + Firestore path)
+     - `lib/repositories/firestore_game_summary_repository.dart` (call site in step 1)
+     - `lib/services/vocabulary_difficulty_service.dart` (2 method call sites)
+   - **Lesson**: Never assume composite keys; pass all required IDs explicitly
+
+3. **BuildContext Deactivation in Async Dialogs**
+   - **Symptom**: "Looking up a deactivated widget's ancestor is unsafe" when showing snackbar after async operation
+   - **Context**: After dialog closes + async `generateSummary()` + try to show snackbar using dialog's context
+   - **Why It Failed**: Dialog's context becomes invalid after `Navigator.pop()`, async gap makes it inaccessible
+   - **Solution**: Capture `ScaffoldMessenger` from parent context BEFORE showing dialog
+   ```dart
+   void _generateNewSummary() {
+     final scaffoldMessenger = ScaffoldMessenger.of(context); // ← Capture before dialog
+     showDialog(
+       context: context,
+       builder: (dialogContext) => /* ... async operations ... */,
+     );
+     // After async completes, use captured instance
+     scaffoldMessenger.showSnackBar(SnackBar(content: Text('Success!')));
+   }
+   ```
+   - **Files Modified**: `lib/screens/game_summary_screen.dart`
+   - **Lesson**: Capture UI-related objects from stable parent context before async operations in dialogs
+
+**Implementation Pattern: 4-Step AI Pipeline**:
+
+```dart
+Future<GameSummary?> generateAndSaveSummary({...}) async {
+  // STEP 1: Fetch recent game logs
+  final gameLogs = await _vocabularyRepository.getRecentVocabGameLogs(
+    parentUid, childId, gameLimit  // ← 3 parameters (fixed)
+  );
+  if (gameLogs == null || gameLogs.isEmpty) return null;
+  
+  // STEP 2: Aggregate metrics into MetricsSnapshot
+  // Calculate: totalWords, averageAccuracy, difficultyProgression, totalTime
+  final metricsSnapshot = _aggregateMetrics(gameLogs);
+  
+  // STEP 3: Generate AI summary via Gemini
+  final summaryMap = await _geminiService.generateGameSummary(
+    childName: childName,
+    gameMetrics: gameLogs,
+    language: language,
+  );
+  // Returns YAML parsed to Map with 3 sections: narrative, stats, recommendations
+  
+  // STEP 4: Save complete summary to Firestore
+  await saveSummary(parentUid: parentUid, childId: childId, summary: summary);
+  
+  return summary;
+}
+```
+
+**Critical Patterns for AI Summary**:
+
+- **Firestore Timestamp Handling**: When deserializing DateTime fields from Firestore, always check type and use `.toDate()` for Timestamp objects
+- **Parameter Propagation**: Pass all required IDs (parentUid, childId) explicitly through repository layers—never derive them
+- **Async Context Safety**: Capture UI managers (ScaffoldMessenger, Navigator) before async operations in dialogs
+- **Error Aggregation**: When loading dependencies in viewModel, batch them and provide meaningful error messages
+- **YAML Parsing**: Use existing `_extractYamlFromResponse()` and `_parseYamlToMap()` helpers from GeminiService
 
 ### AI Summary Implementation
 
