@@ -26,7 +26,10 @@ class PreferenceService {
   }
 
   /// Create a fallback/default preferences object
-  static GamePreferences createDefaultPreferences({String? childId}) {
+  static GamePreferences createDefaultPreferences({
+    String? childId,
+    bool enableAudio = false,
+  }) {
     return GamePreferences(
       id: childId ?? 'default_child',
       name: 'Child',
@@ -36,6 +39,7 @@ class PreferenceService {
       themes: const ['adventure', 'learning'],
       contentType: 'storybook',
       preferredDurationMinutes: 15,
+      enableAudio: enableAudio,
     );
   }
 
@@ -62,6 +66,7 @@ class PreferenceService {
       preferredDurationMinutes:
           base.preferredDurationMinutes ?? defaults.preferredDurationMinutes,
       favoritedTopics: base.favoritedTopics,
+      enableAudio: base.enableAudio,
     );
   }
 }

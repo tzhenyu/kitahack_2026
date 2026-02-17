@@ -118,38 +118,43 @@ class FirestoreStoryRepository implements StoryRepository {
       // ============================================================
       // PHASE 2B: Generate Per-Page Audio with Word Timings (10-15s)
       // Individual audio files for each page with synchronized word timing data
+      // OPTIONAL: Only runs if preferences.enableAudio is true
       // ============================================================
-      Logger.info('Phase 2B: Generating per-page audio with word timings...');
-      final phase2bStartTime = DateTime.now();
-
       final storyId = narrative.id;
+      StoryModel storyWithAudio = narrative;
+      int phase2bDuration = 0;
+      
+      if (preferences.enableAudio) {
+        Logger.info('Phase 2B: Generating per-page audio with word timings...');
+        final phase2bStartTime = DateTime.now();
 
-      // Generate individual audio files with word timings for each page
-      // Gracefully handles partial failures (some pages may not have audio)
-      final storyWithAudio = await _genaiService.generateAudioForStory(
-        narrative,
-        storyId,
-      );
+        // Generate individual audio files with word timings for each page
+        // Gracefully handles partial failures (some pages may not have audio)
+        final audioResult = await _genaiService.generateAudioForStory(
+          narrative,
+          storyId,
+        );
 
-      if (storyWithAudio == null) {
-        Logger.error('Audio generation failed - story generation aborted');
-        return null;
+        if (audioResult == null) {
+          Logger.warning('Audio generation failed - continuing without audio');
+          storyWithAudio = narrative; // Use story without audio
+        } else if (audioResult.pages.isEmpty) {
+          Logger.warning('No pages generated during audio phase - continuing without audio');
+          storyWithAudio = narrative; // Use story without audio
+        } else {
+          storyWithAudio = audioResult;
+          Logger.success(
+            'Per-page audio with word timings generated (${storyWithAudio.pages.length} pages)',
+          );
+
+          phase2bDuration = DateTime.now()
+              .difference(phase2bStartTime)
+              .inSeconds;
+          Logger.info('Phase 2B took: ${phase2bDuration}s');
+        }
+      } else {
+        Logger.info('Phase 2B: Audio generation disabled - skipping');
       }
-
-      // If no pages have audio, that's a failure - return null
-      if (storyWithAudio.pages.isEmpty) {
-        Logger.error('No pages generated during audio phase');
-        return null;
-      }
-
-      Logger.success(
-        'Per-page audio with word timings generated (${storyWithAudio.pages.length} pages)',
-      );
-
-      final phase2bDuration = DateTime.now()
-          .difference(phase2bStartTime)
-          .inSeconds;
-      Logger.info('Phase 2B took: ${phase2bDuration}s');
 
       // ============================================================
       // PHASE 3: Upload Images and Finalize Story

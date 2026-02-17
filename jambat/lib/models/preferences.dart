@@ -6,6 +6,7 @@ class GamePreferences extends ChildProfile {
   final String contentType; // "storybook", "puzzle", "interactive"
   final int? preferredDurationMinutes; // How long should a session last
   final List<String>? favoritedTopics; // Topics child has engaged with
+  final bool enableAudio; // Whether to generate audio narration
 
   GamePreferences({
     required String name,
@@ -22,6 +23,7 @@ class GamePreferences extends ChildProfile {
     this.contentType = 'storybook',
     this.preferredDurationMinutes,
     this.favoritedTopics,
+    this.enableAudio = false,
   }) : super(
          id: id,
          name: name,
@@ -41,6 +43,7 @@ class GamePreferences extends ChildProfile {
     String contentType = 'storybook',
     int? preferredDurationMinutes,
     List<String>? favoritedTopics,
+    bool enableAudio = false,
   }) {
     return GamePreferences(
       id: profile.id,
@@ -57,6 +60,7 @@ class GamePreferences extends ChildProfile {
       contentType: contentType,
       preferredDurationMinutes: preferredDurationMinutes,
       favoritedTopics: favoritedTopics,
+      enableAudio: enableAudio,
     );
   }
 
@@ -82,6 +86,7 @@ class GamePreferences extends ChildProfile {
       favoritedTopics: map['favorited_topics'] == null
           ? null
           : List<String>.from(map['favorited_topics'] as List),
+      enableAudio: map['enable_audio'] as bool? ?? false,
     );
   }
 
@@ -96,6 +101,7 @@ class GamePreferences extends ChildProfile {
       if (preferredDurationMinutes != null)
         'preferred_duration_minutes': preferredDurationMinutes,
       if (favoritedTopics != null) 'favorited_topics': favoritedTopics,
+      'enable_audio': enableAudio,
     };
   }
 }

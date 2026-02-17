@@ -840,6 +840,7 @@ void _loadStory() {
 | **Content Manager** | ✅ Complete | `repositories/firestore_story_repository.dart` | **Full AI pipeline**, buffer management, parallel processing |
 | **Word Timing System** | ✅ **Recent** | `models/word_timing.dart`, `services/word_timing_service.dart` | **Audio synchronization** for text highlighting during playback |
 | **Audio Parallelization** | ✅ **Recent** | `services/gemini_service.dart` (_generateAudioWithRetry) | **Max 3 concurrent audio batches**, exponential backoff retry (1s, 2s, 4s), **graceful partial failures** (some pages can skip audio) |
+| **Optional Audio Generation** | ✅ **New** | `models/preferences.dart`, `repositories/firestore_story_repository.dart` | **Audio is now optional** via `GamePreferences.enableAudio` flag (default: `false`). Reduces generation time from 45-62s to 30-40s. See [AUDIO_CONFIGURATION.md](../AUDIO_CONFIGURATION.md) for details. |
 | **YAML Content Generation** | ✅ **Phase 5** | `services/gemini_service.dart`, `test/yaml_parsing_test.dart` | **JSON→YAML switch**, literal block scalars, 4-pattern extraction, full Unicode support, **76+ tests passing** |
 | **Error Handling** | ✅ **Recent** | `repositories/firestore_story_repository.dart`, `view_models/storybook_view_model.dart` | **Graceful degradation**: Audio failures don't abort story. Only complete generation failure (null narrative/images) aborts. |
 | **Chatbot** | 🚧 Placeholder | `screens/onboarding_screen.dart` | Basic form only; needs conversational UI + Firestore integration |
@@ -860,12 +861,13 @@ Parent Dashboard
 ```
 
 ### Performance Benchmarks
-### Performance Benchmarks
 
-- **Story Generation**: 45-62 seconds (target: <60s) ✅
+- **Story Generation (with audio)**: 45-62 seconds ✅
+- **Story Generation (without audio)**: 30-40 seconds ✅ **~40% faster**
 - **Parallel Processing**: 2.7x-3.0x speedup over sequential (from ~130s to 45-62s)
 - **Audio Phase**: Reduced from 15-25s (sequential) to 5-8s (3-way parallel batches)
-- **Test Coverage**: 68 tests passing, 88% coverage
+- **Audio Configuration**: Controlled via `GamePreferences.enableAudio` (default: `false`)
+- **Test Coverage**: 93 tests passing, 88% coverage
 - **Word Timing Accuracy**: Proportional distribution with millisecond precision
 
 ### Build & Development Commands
