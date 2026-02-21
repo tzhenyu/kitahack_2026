@@ -24,6 +24,7 @@ import 'view_models/game_summary_view_model.dart';
 import 'view_models/settings_view_model.dart';
 import 'view_models/storybook_view_model.dart';
 import 'view_models/vocabulary_game_view_model.dart';
+import 'view_models/chat_view_model.dart';
 import 'screens/login_screen.dart';
 import 'screens/pin_screen.dart';
 import 'screens/pin_setup_screen.dart';
@@ -34,12 +35,14 @@ import 'screens/child_select.dart';
 import 'screens/detach_screen.dart';
 import 'screens/storybook_screen.dart';
 import 'screens/vocabulary_game_screen.dart';
+import 'screens/chat_screen.dart';
 import 'services/logger_service.dart';
 import 'services/gemini_service.dart';
 import 'services/firestore_service.dart';
 import 'services/storage_service.dart';
 import 'services/text_to_speech_service.dart';
 import 'services/vocabulary_difficulty_service.dart';
+import 'services/chat_services.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -136,6 +139,7 @@ Future<void> main() async {
         ),
         Provider<StorageService>(create: (_) => StorageService()),
         Provider<TextToSpeechService>(create: (_) => TextToSpeechService()),
+        Provider<ChatService>(create: (_) => ChatService()),
 
         // Repositories
         Provider<AuthRepository>(create: (_) => FirebaseAuthRepository()),
@@ -194,6 +198,11 @@ Future<void> main() async {
             repository: context.read<GameSummaryRepository>(),
           ),
         ),
+        ChangeNotifierProvider<ChatViewModel>(
+          create: (context) => ChatViewModel(
+            chatService: context.read<ChatService>(),
+          ),
+        ),
       ],
       child: const MyApp(),
     ),
@@ -218,6 +227,7 @@ class MyApp extends StatelessWidget {
         '/onboarding': (context) => const OnboardingScreen(),
         '/select_child': (context) => const ChildSelect(),
         '/detach': (context) => const DetachScreen(),
+        '/chat': (context) => const ChatScreen(),
       },
       onGenerateRoute: (settings) {
         // Handle dynamic routes with parameters
