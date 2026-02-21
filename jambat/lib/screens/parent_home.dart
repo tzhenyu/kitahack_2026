@@ -110,10 +110,7 @@ class _ParentHomeState extends State<ParentHome> {
             const SizedBox(height: 12.0),
             ElevatedButton.icon(
               onPressed: () {
-                // Placeholder for Chatbot
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Chatbot coming soon!')),
-                );
+                Navigator.pushNamed(context, '/chat');
               },
               icon: const Icon(Icons.chat),
               label: const Text('Open Chatbot'),
