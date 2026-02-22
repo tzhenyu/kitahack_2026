@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_colors.dart';
 import '../view_models/login_view_model.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../services/logger_service.dart';
 
 /// Login screen with calming sky-gradient background and Google sign-in.
@@ -16,9 +17,11 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _fadeController;
   late final Animation<double> _fadeAnimation;
+  late final AnimationController _breathingController;
+  late final Animation<double> _breathingAnimation;
 
   @override
   void initState() {
@@ -33,6 +36,18 @@ class _LoginScreenState extends State<LoginScreen>
     );
     _fadeController.forward();
 
+    _breathingController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 4),
+    )..repeat(reverse: true);
+
+    _breathingAnimation = Tween<double>(begin: 0.95, end: 1.05).animate(
+      CurvedAnimation(
+        parent: _breathingController,
+        curve: Curves.easeInOutSine,
+      ),
+    );
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkAutoLogin();
     });
@@ -41,6 +56,7 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void dispose() {
     _fadeController.dispose();
+    _breathingController.dispose();
     super.dispose();
   }
 
@@ -160,11 +176,19 @@ class _LoginScreenState extends State<LoginScreen>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Cloud icon — subtle, decorative
-        Icon(
-          Icons.cloud_outlined,
-          size: 48,
-          color: AppColors.skyTwilight.withValues(alpha: 0.5),
+        // Cloud icon — slow, ambient breathing animation
+        AnimatedBuilder(
+          animation: _breathingAnimation,
+          builder: (context, child) {
+            return Transform.scale(
+              scale: _breathingAnimation.value,
+              child: SvgPicture.asset(
+                'assets/images/cloud.svg',
+                width: 64,
+                height: 64,
+              ),
+            );
+          },
         ),
         const SizedBox(height: 8),
         Text(

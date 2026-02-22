@@ -1,66 +1,300 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../models/app_config.dart';
 import '../view_models/login_view_model.dart';
+import '../theme/app_colors.dart';
 
-class ParentHome extends StatelessWidget {
+class ParentHome extends StatefulWidget {
   const ParentHome({super.key});
+
+  @override
+  State<ParentHome> createState() => _ParentHomeState();
+}
+
+class _ParentHomeState extends State<ParentHome>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spinController;
+
+  @override
+  void initState() {
+    super.initState();
+    _spinController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 24),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _spinController.dispose();
+    super.dispose();
+  }
+
+  void _onLogout() async {
+    final viewModel = context.read<LoginViewModel>();
+    await viewModel.signOut();
+    if (mounted) {
+      Navigator.pushReplacementNamed(context, '/');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Parent Home'),
-        actions: [
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(gradient: AppColors.skyGradient),
+        child: SafeArea(
+          child: Column(
+            children: [
+              _buildHeader(context),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 16,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildInsightsCard(context),
+                      const SizedBox(height: 16),
+                      _buildProgressiveMetricsCard(context),
+                      const SizedBox(height: 16),
+                      _buildArtworkGallery(context),
+                    ],
+                  ),
+                ),
+              ),
+              _buildFooterActions(context),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          RotationTransition(
+            turns: _spinController,
+            child: SvgPicture.asset(
+              'assets/images/sun.svg',
+              width: 48,
+              height: 48,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              'Parent Dashboard',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                color: AppColors.skyNightNavy,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
           IconButton(
-            icon: const Icon(Icons.logout),
-            onPressed: () async {
-              final viewModel = context.read<LoginViewModel>();
-              await viewModel.signOut();
-              if (context.mounted) {
-                Navigator.pushReplacementNamed(context, '/');
-              }
-            },
+            icon: const Icon(Icons.logout, color: AppColors.skyNightNavy),
+            onPressed: _onLogout,
             tooltip: 'Logout',
           ),
         ],
       ),
-      body: Center(
+    );
+  }
+
+  Widget _buildInsightsCard(BuildContext context) {
+    return Card(
+      color: AppColors.skyCloud,
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Parent dashboard placeholder'),
+            Row(
+              children: [
+                Icon(Icons.lightbulb_outline, color: AppColors.skyTwilight),
+                const SizedBox(width: 12),
+                Text(
+                  'Today\'s Insight',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: AppColors.skyNightNavy,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
-            ElevatedButton.icon(
+            Text(
+              'Ali is highly engaged during puzzles. Try reading a short story next time to balance the activity.',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppColors.skyNightNavy),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProgressiveMetricsCard(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Card(
+            color: AppColors.skyCloud,
+            elevation: 1,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Text(
+                    'Focus Time',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.skyTwilight,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '24m',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: AppColors.skyNightNavy,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: Card(
+            color: AppColors.skyCloud,
+            elevation: 1,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Text(
+                    'Favorite',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.skyTwilight,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Animals',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: AppColors.skyNightNavy,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildArtworkGallery(BuildContext context) {
+    return Card(
+      color: AppColors.skyCloud,
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Recent Artwork',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: AppColors.skyNightNavy,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 100,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: 3,
+                separatorBuilder: (context, index) => const SizedBox(width: 12),
+                itemBuilder: (context, index) {
+                  return Container(
+                    width: 100,
+                    decoration: BoxDecoration(
+                      color: AppColors.skyMorning,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Center(
+                      child: Icon(
+                        Icons.brush_outlined,
+                        color: AppColors.skyTwilight.withValues(alpha: 0.5),
+                        size: 32,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFooterActions(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
               onPressed: () {
-                // Placeholder for Chatbot
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('Chatbot coming soon!')),
                 );
               },
-              icon: const Icon(Icons.chat),
-              label: const Text('Open Chatbot'),
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('Open Interaction Helper'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blueAccent,
-                foregroundColor: Colors.white,
+                backgroundColor: AppColors.skyCloud,
+                foregroundColor: AppColors.skyNightNavy,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: const BorderSide(color: AppColors.skyLavender),
+                ),
+                elevation: 2,
               ),
             ),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () => Navigator.pushNamed(context, '/pin_setup'),
-              child: const Text('Set Parent PIN'),
-            ),
-            const SizedBox(height: 8),
-            ElevatedButton(
-              onPressed: () => Navigator.pushNamed(context, '/onboarding'),
-              child: const Text('Add Child Profile'),
-            ),
-            const SizedBox(height: 8),
-            ElevatedButton(
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: TextButton.icon(
               onPressed: () async {
-                // persist last_mode = 'child' before navigating
                 final auth = AuthService();
                 final user = auth.currentUser;
                 final navigator = Navigator.of(context);
@@ -77,10 +311,15 @@ class ParentHome extends StatelessWidget {
                 }
                 navigator.pushNamed('/select_child');
               },
-              child: const Text('Switch to Child Mode (select)'),
+              icon: const Icon(Icons.child_care),
+              label: const Text('Switch to Child Mode'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.skyTwilight,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

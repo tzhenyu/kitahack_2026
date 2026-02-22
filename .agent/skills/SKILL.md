@@ -58,7 +58,7 @@ jambat/lib/
 1. **Low stimulation** — No bright/saturated/neon colors. Every color is muted and soft, appropriate for young children and calming for parents.
 2. **Google-like simplicity** — Generous whitespace, one primary action per screen, no visual clutter. Inspired by Google's clean login aesthetic.
 3. **Rounded, warm shapes** — Pill-shaped buttons, rounded cards (`borderRadius: 16–24`), soft drop shadows.
-4. **Minimal animation** — Smooth, subtle transitions only (fade, slide). No bouncing, flashing, or pulsing. Keep `duration` ≥ 300ms for gentleness.
+4. **Lightweight SVG Animations** — Use vector animations (e.g., Lottie or Rive) for buttery-smooth, scalable graphics that don't drain the battery. Animations must be slow, ambient, and looping (e.g., gently drifting clouds, softly breathing characters). **Zero rapid movements, flashing, or bouncing.** Keep transition `duration` ≥ 300ms for gentleness.
 5. **Immersive layouts** — No default `AppBar`. Use full-screen gradient backgrounds with custom back navigation where needed.
 6. **Sky metaphor** — Day sky (light screens), dusk sky (warm screens), night sky (optional dark mode). The app should feel like looking up at a gentle sky.
 
@@ -134,7 +134,7 @@ Scaffold(
 
 - **Loading** — Replace the primary action button with a centered `CircularProgressIndicator` in `skyLavender`. Never freeze the UI.
 - **Errors** — Show a `SnackBar` with `skyError` background or inline text in `skyError`. Use friendly language ("Something went wrong" not "Error 500").
-- **Empty states** — Gentle illustration or text in `skyTwilight`, never a blank screen.
+- **Empty states** — Gentle SVG illustration or text in `skyTwilight`, never a blank screen.
 
 ---
 
@@ -227,13 +227,14 @@ graph LR
 
 ### Module 6 — Summary Module (Parent Workflow)
 
-- **Responsibility:** Reporting and awareness.
+- **Responsibility:** Reporting and actionable insights.
 - **Key Logic:**
   - Fetch `game_logs` from Firestore.
-  - Aggregate metrics (e.g., "Total Focus Time").
-  - Display gallery of child's artwork.
+  - Aggregate metrics (e.g., "Total Focus Time", "Favorite Themes") and visualize them progressively. Use lightweight, clear illustrations/charts to show trends.
+  - Generate actionable insights (e.g., "Ali is highly engaged during puzzles," "Try reading a short story next time").
+  - Display gallery of child's artwork to foster conversation.
 - **Inputs:** `users/{uid}/game_logs` collection.
-- **Outputs:** Dashboard widgets.
+- **Outputs:** Insightful dashboard widgets with clear, digestible data visualizations for the parent.
 
 ### Module 7 — Interaction Module (Parent Workflow)
 
