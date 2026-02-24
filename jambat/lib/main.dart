@@ -111,6 +111,28 @@ Future<void> main() async {
         '';
   }
 
+  // Get optional multiple chat API keys for key rotation
+  // Set these with: --dart-define=CHAT_API_KEY_1=key1 --dart-define=CHAT_API_KEY_2=key2 --dart-define=CHAT_API_KEY_3=key3
+  final chatApiKeys = <String>[];
+  
+  // Load up to 5 additional chat keys
+  String chatKey1 = const String.fromEnvironment('CHAT_API_KEY_1', defaultValue: '');
+  String chatKey2 = const String.fromEnvironment('CHAT_API_KEY_2', defaultValue: '');
+  String chatKey3 = const String.fromEnvironment('CHAT_API_KEY_3', defaultValue: '');
+  String chatKey4 = const String.fromEnvironment('CHAT_API_KEY_4', defaultValue: '');
+  String chatKey5 = const String.fromEnvironment('CHAT_API_KEY_5', defaultValue: '');
+  
+  if (chatKey1.isNotEmpty) chatApiKeys.add(chatKey1);
+  if (chatKey2.isNotEmpty) chatApiKeys.add(chatKey2);
+  if (chatKey3.isNotEmpty) chatApiKeys.add(chatKey3);
+  if (chatKey4.isNotEmpty) chatApiKeys.add(chatKey4);
+  if (chatKey5.isNotEmpty) chatApiKeys.add(chatKey5);
+  
+  // Fallback: If no dedicated chat keys, use the main Gemini API key
+  if (chatApiKeys.isEmpty) {
+    chatApiKeys.add(apiKey);
+  }
+
   // Log key setup status
   Logger.info('API Key Configuration:');
   Logger.info(
@@ -121,6 +143,9 @@ Future<void> main() async {
   );
   Logger.info(
     '- IMAGEN_API_KEY_2: ${imageApiKey2.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}',
+  );
+  Logger.info(
+    '- CHAT_API_KEYS: ${chatApiKeys.length} key(s) configured (rotation enabled)',
   );
 
   runApp(
@@ -139,7 +164,12 @@ Future<void> main() async {
         ),
         Provider<StorageService>(create: (_) => StorageService()),
         Provider<TextToSpeechService>(create: (_) => TextToSpeechService()),
-        Provider<ChatService>(create: (_) => ChatService(apiKey: apiKey)),
+        // ChatService with key rotation support
+        Provider<ChatService>(
+          create: (_) => chatApiKeys.length > 1
+              ? ChatService.withKeys(apiKeys: chatApiKeys)
+              : ChatService(apiKey: chatApiKeys.first),
+        ),
 
         // Repositories
         Provider<AuthRepository>(create: (_) => FirebaseAuthRepository()),

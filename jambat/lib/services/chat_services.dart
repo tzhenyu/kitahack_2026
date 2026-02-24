@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:async';
 import 'package:http/http.dart' as http;
 import '../models/chat_message.dart';
 import 'logger_service.dart';
+import 'rate_limiter_service.dart';
 
 /// Response from a single Gemini chat turn.
 ///
@@ -28,13 +30,30 @@ final class ChatFunctionResponse extends ChatResponse {
 ///
 /// Uses function calling so the model atomically signals when it has gathered
 /// all required preference fields, eliminating a separate extraction step.
+///
+/// Includes exponential backoff retry logic for quota/rate limit errors (429).
+/// Supports multiple API keys with round-robin rotation for better quota distribution.
 class ChatService {
-  final String _apiKey;
+  final List<String> _apiKeys;
+  int _currentKeyIndex = 0;
   static const String _model = 'gemini-2.5-flash-lite';
   static const String _baseUrl =
       'https://generativelanguage.googleapis.com/v1beta/models';
+  static const int _maxRetries = 3;
 
-  ChatService({required String apiKey}) : _apiKey = apiKey;
+  ChatService({required String apiKey}) : _apiKeys = [apiKey];
+
+  /// Constructor for multiple API keys (recommended for production)
+  ChatService.withKeys({required List<String> apiKeys})
+      : assert(apiKeys.isNotEmpty, 'At least one API key is required'),
+        _apiKeys = apiKeys;
+
+  /// Get next API key in rotation (round-robin)
+  String _getNextKey() {
+    final key = _apiKeys[_currentKeyIndex];
+    _currentKeyIndex = (_currentKeyIndex + 1) % _apiKeys.length;
+    return key;
+  }
 
   static const String _systemInstruction = '''
 You are a friendly story preferences assistant helping a parent personalise their child's storybook experience.
@@ -94,15 +113,35 @@ MANDATORY RULES — violating any of these is not allowed:
     },
   };
 
-  /// Sends [userText] (and optionally [imageBytes]) to Gemini with the full
-  /// conversation [history] and returns either a [ChatTextResponse] or a
-  /// [ChatFunctionResponse].
+  ///
+  /// Includes exponential backoff retry logic for quota/rate limit (429) errors.
   Future<ChatResponse> sendMessage(
     String userText,
     List<ChatMessage> history, {
     Uint8List? imageBytes,
   }) async {
-    final url = Uri.parse('$_baseUrl/$_model:generateContent?key=$_apiKey');
+    return _sendMessageWithRetry(userText, history, imageBytes: imageBytes);
+  }
+
+  /// Internal method with exponential backoff retry for rate limits.
+  Future<ChatResponse> _sendMessageWithRetry(
+    String userText,
+    List<ChatMessage> history, {
+    Uint8List? imageBytes,
+    int retryCount = 0,
+  }) async {
+    // Apply global rate limiting to prevent quota exceeded
+    return geminiRateLimiter.execute(() =>
+        _sendMessageInternal(userText, history, imageBytes: imageBytes, retryCount: retryCount));
+  }
+
+  /// Internal implementation of chat message sending.
+  Future<ChatResponse> _sendMessageInternal(
+    String userText,
+    List<ChatMessage> history, {
+    Uint8List? imageBytes,
+    int retryCount = 0,
+  }) async {
 
     // Build parts for the current user turn.
     final currentParts = <Map<String, dynamic>>[];
@@ -143,11 +182,38 @@ MANDATORY RULES — violating any of these is not allowed:
     });
 
     try {
+      final apiKey = _getNextKey();
+      final url = Uri.parse('$_baseUrl/$_model:generateContent?key=$apiKey');
+      
       final response = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
         body: body,
       );
+
+      // Handle rate limit (429) with exponential backoff
+      if (response.statusCode == 429) {
+        if (retryCount < _maxRetries) {
+          final delayMs = (1000 * (1 << retryCount)); // 1s, 2s, 4s
+          Logger.warning(
+            'Gemini rate limit (429). Retrying in ${delayMs}ms (attempt ${retryCount + 1}/$_maxRetries)',
+          );
+          await Future.delayed(Duration(milliseconds: delayMs));
+          return _sendMessageWithRetry(
+            userText,
+            history,
+            imageBytes: imageBytes,
+            retryCount: retryCount + 1,
+          );
+        } else {
+          Logger.error(
+            'Gemini rate limit exhausted after $_maxRetries retries',
+          );
+          return const ChatTextResponse(
+            "I'm temporarily overloaded with requests. Please try again in a few minutes.",
+          );
+        }
+      }
 
       if (response.statusCode != 200) {
         Logger.error(

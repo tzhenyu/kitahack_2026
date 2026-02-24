@@ -15,6 +15,7 @@ import '../models/word_timing.dart';
 import '../models/vocabulary_word.dart';
 import 'logger_service.dart';
 import 'word_timing_service.dart';
+import 'rate_limiter_service.dart';
 
 class GenerativeAIService {
   final String _apiKey;
@@ -168,6 +169,16 @@ class GenerativeAIService {
   ///
   /// Uses character descriptions from outline to maintain consistency.
   Future<StoryModel?> generateStoryNarrative(
+    StoryOutline outline,
+    GamePreferences preferences,
+  ) async {
+    // Apply rate limiting to prevent quota exceeded
+    return geminiRateLimiter.execute(() =>
+        _generateStoryNarrativeInternal(outline, preferences));
+  }
+
+  /// Internal implementation of story narrative generation.
+  Future<StoryModel?> _generateStoryNarrativeInternal(
     StoryOutline outline,
     GamePreferences preferences,
   ) async {
