@@ -84,10 +84,7 @@ Future<void> main() async {
 
   // Fallback: Try old GEMINI_API_KEY name for backward compatibility
   if (apiKey1.isEmpty) {
-    apiKey1 = const String.fromEnvironment(
-      'GEMINI_API_KEY',
-      defaultValue: '',
-    );
+    apiKey1 = const String.fromEnvironment('GEMINI_API_KEY', defaultValue: '');
     if (apiKey1.isEmpty) {
       apiKey1 =
           dotenv.env['GEMINI_API_KEY'] ??
@@ -149,7 +146,10 @@ Future<void> main() async {
         Provider<FirestoreService>(create: (_) => FirestoreService()),
         Provider<GenerativeAIService>(
           create: (_) => allApiKeys.length > 1
-              ? GenerativeAIService.withKeys(apiKeys: allApiKeys, imageApiKeys: allApiKeys)
+              ? GenerativeAIService.withKeys(
+                  apiKeys: allApiKeys,
+                  imageApiKeys: allApiKeys,
+                )
               : GenerativeAIService(apiKey: allApiKeys.first),
         ),
         Provider<StorageService>(create: (_) => StorageService()),

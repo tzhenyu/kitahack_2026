@@ -45,8 +45,8 @@ class ChatService {
 
   /// Constructor for multiple API keys with round-robin rotation
   ChatService.withKeys({required List<String> apiKeys})
-      : assert(apiKeys.isNotEmpty, 'At least one API key is required'),
-        _apiKeys = apiKeys;
+    : assert(apiKeys.isNotEmpty, 'At least one API key is required'),
+      _apiKeys = apiKeys;
 
   /// Get next API key in round-robin rotation
   String _getNextKey() {

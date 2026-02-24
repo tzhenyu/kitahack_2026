@@ -32,12 +32,14 @@ class GenerativeAIService {
           : [apiKey];
 
   /// Constructor for multiple API keys with round-robin rotation
-  GenerativeAIService.withKeys({required List<String> apiKeys, List<String>? imageApiKeys})
-      : assert(apiKeys.isNotEmpty, 'At least one API key is required'),
-        _apiKeys = apiKeys,
-        _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
-            ? imageApiKeys
-            : apiKeys;
+  GenerativeAIService.withKeys({
+    required List<String> apiKeys,
+    List<String>? imageApiKeys,
+  }) : assert(apiKeys.isNotEmpty, 'At least one API key is required'),
+       _apiKeys = apiKeys,
+       _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
+           ? imageApiKeys
+           : apiKeys;
 
   /// Get next API key for text/narrative generation (round-robin)
   String _getNextApiKey() {
