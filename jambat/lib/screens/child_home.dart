@@ -17,6 +17,7 @@ class _ChildHomeState extends State<ChildHome> {
   final AuthService _auth = AuthService();
   bool _loading = true;
   String? _childId;
+  String? _childName;
   List<Map<String, dynamic>> _sessions = [];
 
   @override
@@ -26,12 +27,29 @@ class _ChildHomeState extends State<ChildHome> {
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     _childId = args == null ? null : args['childId'] as String?;
     _loadSessions();
+    _loadChildName();
     _persistChildMode();
   }
 
   Future<void> _persistChildMode() async {
     final viewModel = context.read<SettingsViewModel>();
     await viewModel.switchToChildMode();
+  }
+
+  Future<void> _loadChildName() async {
+    if (_childId == null) return;
+
+    final parentUid = _auth.currentUser?.uid;
+    if (parentUid == null) return;
+
+    try {
+      final profile = await _fs.getChildProfile(parentUid, _childId!);
+      if (mounted && profile != null) {
+        setState(() => _childName = profile.name);
+      }
+    } catch (e) {
+      // Silently fail - will just show the child ID
+    }
   }
 
   Future<void> _generateStory() async {
@@ -191,7 +209,7 @@ class _ChildHomeState extends State<ChildHome> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(_childId == null ? 'Child Home' : 'Child: $_childId'),
+        title: Text(_childName == null ? 'Child Home' : 'Child: $_childName'),
         actions: [
           IconButton(
             tooltip: 'Switch to Parent Mode',
