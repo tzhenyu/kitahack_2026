@@ -11,6 +11,10 @@ class ChildProfile {
   final DateTime? createdAt;
   final bool? isActive;
 
+  // Vocabulary game settings
+  final int? vocabGameDifficulty; // 1=easy, 2=medium, 3=hard
+  final bool? vocabGameAutoAdjustEnabled;
+
   ChildProfile({
     this.id,
     required this.name,
@@ -21,6 +25,8 @@ class ChildProfile {
     this.tripContext,
     this.createdAt,
     this.isActive,
+    this.vocabGameDifficulty,
+    this.vocabGameAutoAdjustEnabled,
   });
 
   factory ChildProfile.fromMap(Map<String, dynamic> map, String id) =>
@@ -36,6 +42,9 @@ class ChildProfile {
         tripContext: map['trip_context'] as Map<String, dynamic>?,
         createdAt: _parseDateField(map['created_at']),
         isActive: map['is_active'] as bool?,
+        vocabGameDifficulty: map['vocab_game_difficulty'] as int? ?? 2,
+        vocabGameAutoAdjustEnabled:
+            map['vocab_game_auto_adjust_enabled'] as bool? ?? true,
       );
 
   Map<String, dynamic> toMap() => {
@@ -47,6 +56,10 @@ class ChildProfile {
     if (tripContext != null) 'trip_context': tripContext,
     if (createdAt != null) 'created_at': Timestamp.fromDate(createdAt!),
     if (isActive != null) 'is_active': isActive,
+    if (vocabGameDifficulty != null)
+      'vocab_game_difficulty': vocabGameDifficulty,
+    if (vocabGameAutoAdjustEnabled != null)
+      'vocab_game_auto_adjust_enabled': vocabGameAutoAdjustEnabled,
   };
 
   static DateTime? _parseDateField(dynamic raw) {

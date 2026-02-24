@@ -1,0 +1,133 @@
+@startuml c4_architecture
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+title C4 Architecture Diagram - Jambat Flutter App
+
+' ============================================
+' LEVEL 1: System Context Diagram
+' ============================================
+Container(jambat_app, "Jambat App", "Flutter", "Mobile application for parents and children to read/listen to personalized stories")
+
+System_Ext(firebase, "Firebase", "Cloud service\n(External)s for authentication, database, and storage")
+System_Ext(google_auth, "Google Auth", "OAuth 2.0 provider for user authentication")
+System_Ext(gemini_api, "Google Gemini API", "AI service for story generation")
+
+Rel(jambat_app, firebase, "authenticates & stores data")
+Rel(jambat_app, google_auth, "signs in with Google")
+Rel(jambat_app, gemini_api, "generates personalized stories")
+
+@enduml
+
+@startuml c4_containers
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+
+LAYOUT_WITH_LEGEND()
+
+title C4 Container Diagram - Jambat Flutter App
+
+Container_Boundary(flutter_app, "Jambat Flutter App") {
+    Container(ui_layer, "UI Layer", "Flutter Widgets & Screens", "Presentation of app data to users")
+    Container(viewmodel_layer, "ViewModel Layer", "ChangeNotifier", "Handles UI logic and state management")
+    Container(repository_layer, "Repository Layer", "Dart Classes", "Abstract data access and business logic")
+    Container(service_layer, "Service Layer", "Dart Classes", "Firebase, Gemini, and utility services")
+    Container(model_layer, "Data Models", "Dart Classes", "Immutable data structures")
+}
+
+Container_Boundary(external, "External Systems") {
+    Container(firebase_auth, "Firebase Auth", "Cloud Service", "User authentication")
+    Container(firestore, "Cloud Firestore", "NoSQL Database", "User profiles, stories, preferences")
+    Container(storage, "Firebase Storage", "Object Storage", "Audio files, images")
+    Container(gemini, "Gemini API", "AI Language Model", "Story generation")
+}
+
+Rel(ui_layer, viewmodel_layer, "observes & notifies", "ChangeNotifier")
+Rel(viewmodel_layer, repository_layer, "uses")
+Rel(repository_layer, service_layer, "uses")
+Rel(service_layer, firebase_auth, "REST/SDK")
+Rel(service_layer, firestore, "REST/SDK")
+Rel(service_layer, storage, "REST/SDK")
+Rel(service_layer, gemini, "REST API")
+Rel(ui_layer, model_layer, "displays")
+Rel(viewmodel_layer, model_layer, "transforms")
+Rel(repository_layer, model_layer, "returns")
+
+@enduml
+
+@startuml c4_components
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_WITH_LEGEND()
+
+title C4 Component Diagram - Jambat Flutter App
+
+Container_Boundary(ui, "UI Layer") {
+    Component(login_screen, "LoginScreen", "Widget", "User login and registration")
+    Component(pin_screen, "PinScreen", "Widget", "PIN entry/verification")
+    Component(parent_home, "ParentHome", "Widget", "Parent dashboard")
+    Component(child_home, "ChildHome", "Widget", "Child reading interface")
+    Component(storybook_screen, "StorybookScreen", "Widget", "Story library and management")
+    Component(onboarding, "OnboardingScreen", "Widget", "App introduction")
+}
+
+Container_Boundary(viewmodels, "ViewModels") {
+    Component(login_vm, "LoginViewModel", "ChangeNotifier", "Handles login state and logic")
+    Component(settings_vm, "SettingsViewModel", "ChangeNotifier", "Manages user settings")
+    Component(storybook_vm, "StorybookViewModel", "ChangeNotifier", "Manages story library state")
+}
+
+Container_Boundary(repositories, "Repositories") {
+    Component(auth_repo, "AuthRepository", "Abstract", "Authentication interface")
+    Component(firebase_auth_repo, "FirebaseAuthRepository", "Implementation", "Firebase auth implementation")
+    Component(config_repo, "ConfigRepository", "Abstract", "App configuration interface")
+    Component(firestore_config_repo, "FirestoreConfigRepository", "Implementation", "Firestore config storage")
+    Component(story_repo, "StoryRepository", "Abstract", "Story data interface")
+    Component(firestore_story_repo, "FirestoreStoryRepository", "Implementation", "Firestore story storage")
+}
+
+Container_Boundary(services, "Services") {
+    Component(auth_service, "AuthService", "Service", "Firebase auth operations")
+    Component(firestore_service, "FirestoreService", "Service", "Firestore CRUD operations")
+    Component(storage_service, "StorageService", "Service", "Firebase storage operations")
+    Component(gemini_service, "GeminiService", "Service", "Gemini AI story generation")
+    Component(pin_service, "PinService", "Service", "PIN encryption/verification")
+    Component(preference_service, "PreferenceService", "Service", "Local device preferences")
+    Component(logger_service, "LoggerService", "Service", "Logging utility")
+}
+
+Container_Boundary(models, "Data Models") {
+    Component(child_profile, "ChildProfile", "Model", "Child user data")
+    Component(story_model, "StoryModel", "Model", "Story metadata")
+    Component(story_page, "StoryPage", "Model", "Story page content")
+    Component(app_config, "AppConfig", "Model", "App configuration")
+    Component(preferences, "Preferences", "Model", "User preferences")
+}
+
+Rel(login_screen, login_vm, "uses")
+Rel(parent_home, settings_vm, "uses")
+Rel(storybook_screen, storybook_vm, "uses")
+
+Rel(login_vm, auth_repo, "depends on")
+Rel(login_vm, config_repo, "depends on")
+Rel(settings_vm, config_repo, "depends on")
+Rel(storybook_vm, story_repo, "depends on")
+
+Rel(firebase_auth_repo, auth_service, "uses")
+Rel(firestore_config_repo, firestore_service, "uses")
+Rel(firestore_story_repo, firestore_service, "uses")
+Rel(firestore_story_repo, storage_service, "uses")
+Rel(firestore_story_repo, gemini_service, "uses")
+
+Rel(auth_service, auth_repo, "implements")
+Rel(firestore_config_repo, config_repo, "implements")
+Rel(firestore_story_repo, story_repo, "implements")
+
+Rel(login_vm, child_profile, "reads")
+Rel(settings_vm, app_config, "reads")
+Rel(storybook_vm, story_model, "reads")
+Rel(storybook_vm, story_page, "reads")
+
+@enduml

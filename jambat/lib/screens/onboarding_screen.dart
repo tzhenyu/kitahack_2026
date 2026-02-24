@@ -57,7 +57,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Child created: $childId')));
-      Navigator.pop(context);
+      // Use pushReplacement to ensure proper navigation and fresh state
+      await Future.delayed(const Duration(milliseconds: 500));
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, '/parent');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -71,7 +74,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Child Profile')),
+      appBar: AppBar(
+        title: const Text('Add Child Profile'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pushReplacementNamed(context, '/parent'),
+        ),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(

@@ -12,10 +12,6 @@ class LoginViewModel extends ChangeNotifier {
     required this.authRepository,
     required this.configRepository,
   }) {
-    // Start in loading state if we have a persistent user to prevent UI flicker
-    if (authRepository.currentUser != null) {
-      _isLoading = true;
-    }
     _checkInitialState();
   }
 
@@ -100,9 +96,8 @@ class LoginViewModel extends ChangeNotifier {
       return '/onboarding';
     }
 
-    final route = (cfg.lastMode == 'child') ? '/select_child' : '/parent';
-    Logger.info('Route: -> $route');
-    return route;
+    Logger.info('Route: -> /parent');
+    return '/parent';
   }
 
   Future<void> signOut() async {

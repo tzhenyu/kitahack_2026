@@ -1,0 +1,87 @@
+name: Build and Release Flutter APK
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      # Checkout source
+      - uses: actions/checkout@v4
+
+      # Setup Flutter
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.38.1'
+          channel: stable
+
+      # Cache dependencies
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+            ~/.gradle
+          key: ${{ runner.os }}-flutter-${{ hashFiles('core/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-flutter-
+
+      # Install dependencies
+      - name: Install dependencies
+        working-directory: core
+        run: flutter pub get
+
+      # Build APK
+      - name: Build release APK
+        working-directory: core
+        run: flutter build apk --release
+
+      # Rename output (keep timestamped name)
+      - name: Rename APK
+        id: rename
+        run: |
+          DATE=$(date +'%Y-%m-%d_%H-%M-%S')
+          FILENAME="MEDIARC-${DATE}.apk"
+          cp core/build/app/outputs/flutter-apk/app-release.apk $FILENAME
+          echo "apk_name=$FILENAME" >> $GITHUB_OUTPUT
+
+      # ---- 🔥 Remove previous assets from "latest" release ----
+      - name: Delete existing assets from latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RELEASE_ID=$(gh api repos/${{ github.repository }}/releases/tags/latest --jq '.id' || echo "NOT_FOUND")
+          if [ "$RELEASE_ID" != "NOT_FOUND" ]; then
+            ASSET_IDS=$(gh api repos/${{ github.repository }}/releases/$RELEASE_ID/assets --jq '.[].id')
+            for ASSET_ID in $ASSET_IDS; do
+              echo "Deleting asset $ASSET_ID..."
+              gh api repos/${{ github.repository }}/releases/assets/$ASSET_ID -X DELETE
+            done
+          else
+            echo "No existing latest release found."
+          fi
+
+      # Upload fresh APK to release
+      - name: Upload APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Build
+          files: ${{ steps.rename.outputs.apk_name }}
+          overwrite: true
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Optional: upload artifact in Actions tab
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Latest-APK
+          path: ${{ steps.rename.outputs.apk_name }}
