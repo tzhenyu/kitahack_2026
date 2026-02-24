@@ -524,12 +524,14 @@ pages:
     image_description: |
       Detailed scene description for illustration
       including colors, mood, key visual elements
-    scene_context: Location, time, mood
+    scene_context: |
+      Location, time, and mood description
   - page_number: 2
     summary: Page 2 summary
     image_description: |
       Page 2 detailed scene description
-    scene_context: Page 2 context
+    scene_context: |
+      Page 2 location, time, and mood
 ```''';
   }
 
@@ -588,8 +590,10 @@ pages:
       Full narrative text for page 2 (50-100 words).
 vocabulary_words:
   - word: example
-    definition: A thing used to illustrate something
-    example_sentence: "This is an example sentence from the story."
+    definition: |
+      A thing used to illustrate something
+    example_sentence: |
+      This is an example sentence from the story.
     difficulty_level: 2
   - word: forest
     definition: A large area with many trees
