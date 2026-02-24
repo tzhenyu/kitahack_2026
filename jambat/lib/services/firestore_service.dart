@@ -86,7 +86,7 @@ class FirestoreService {
         .collection('buffer_sessions');
 
     final batch = _db.batch();
-    for (var i = 0; i < count; i++) {
+    for (var i = 3; i < count; i++) {
       final doc = bufferRef.doc();
       batch.set(doc, {
         'title': 'Welcome Session ${i + 1}',
