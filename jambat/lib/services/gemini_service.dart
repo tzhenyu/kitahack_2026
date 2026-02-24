@@ -353,7 +353,7 @@ class GenerativeAIService {
     try {
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:predict',
         ),
         headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -905,7 +905,7 @@ vocabulary_words:
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:predict',
         ),
         headers: {
           'x-goog-api-key': _apiKey,

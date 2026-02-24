@@ -46,6 +46,7 @@ dependencies:
   # workmanager: ^0.6.0  # add when ready
   crypto: ^3.0.2
   http: ^1.1.0
+  image_picker: ^1.1.2
   provider: ^6.1.5+1
   google_generative_ai: ^0.4.0
   yaml: ^3.1.0

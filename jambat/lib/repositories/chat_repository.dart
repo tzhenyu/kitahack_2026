@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import '../models/chat_message.dart';
 import '../services/chat_services.dart';
 import '../services/firestore_service.dart';
@@ -5,9 +6,13 @@ import '../services/logger_service.dart';
 
 /// Abstract interface for the preference-collection chat feature.
 abstract class ChatRepository {
-  /// Sends [userText] with the full conversation [history] and returns a
-  /// [ChatResponse] — either text or a function-call bearing the preferences.
-  Future<ChatResponse> sendMessage(String userText, List<ChatMessage> history);
+  /// Sends [userText] (and optionally [imageBytes]) with the full conversation
+  /// [history] and returns a [ChatResponse].
+  Future<ChatResponse> sendMessage(
+    String userText,
+    List<ChatMessage> history, {
+    Uint8List? imageBytes,
+  });
 
   /// Persists [prefs] onto the child document in Firestore, merging only
   /// the provided fields so unrelated profile data is preserved.
@@ -33,8 +38,9 @@ class GeminiChatRepository implements ChatRepository {
   @override
   Future<ChatResponse> sendMessage(
     String userText,
-    List<ChatMessage> history,
-  ) => _chatService.sendMessage(userText, history);
+    List<ChatMessage> history, {
+    Uint8List? imageBytes,
+  }) => _chatService.sendMessage(userText, history, imageBytes: imageBytes);
 
   @override
   Future<void> savePreferences(

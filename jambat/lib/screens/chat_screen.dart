@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../view_models/chat_view_model.dart';
+import 'dart:typed_data';
 
 /// Chat screen for collecting child story preferences via Gemini AI.
 class ChatScreen extends StatefulWidget {
@@ -33,9 +34,11 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _sendMessage() {
+    final viewModel = context.read<ChatViewModel>();
     final text = _textController.text.trim();
-    if (text.isEmpty) return;
-    context.read<ChatViewModel>().sendMessage(text);
+    // Allow sending image-only (empty caption) or text-only messages.
+    if (text.isEmpty && viewModel.pendingImageBytes == null) return;
+    viewModel.sendMessage(text);
     _textController.clear();
     _scrollToBottom();
   }
@@ -50,6 +53,26 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       }
     });
+  }
+
+  /// Builds the content of a single chat bubble.
+  Widget _buildMessageContent(Uint8List? imageBytes, String text) {
+    if (imageBytes == null) return Text(text);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8.0),
+          child: Image.memory(imageBytes, width: 200, fit: BoxFit.cover),
+        ),
+        if (text.isNotEmpty) ...
+          [
+            const SizedBox(height: 6.0),
+            Text(text),
+          ],
+      ],
+    );
   }
 
   @override
@@ -139,7 +162,10 @@ class _ChatScreenState extends State<ChatScreen> {
                               : Colors.grey[200],
                           borderRadius: BorderRadius.circular(12.0),
                         ),
-                        child: Text(message.text),
+                        child: _buildMessageContent(
+                          message.imageBytes,
+                          message.text,
+                        ),
                       ),
                     );
                   },
@@ -149,11 +175,32 @@ class _ChatScreenState extends State<ChatScreen> {
               if (viewModel.isLoading) const LinearProgressIndicator(),
               const Divider(height: 1),
 
+              // Image preview strip — shown when user has staged an image.
+              if (viewModel.pendingImageBytes != null)
+                _ImagePreview(
+                  imageBytes: viewModel.pendingImageBytes!,
+                  onRemove: () =>
+                      context.read<ChatViewModel>().clearPendingImage(),
+                ),
+
               // Input row — disabled once preferences are saved.
               Padding(
-                padding: const EdgeInsets.all(8.0),
+                padding: const EdgeInsets.fromLTRB(8.0, 4.0, 8.0, 8.0),
                 child: Row(
                   children: [
+                    // Image picker button.
+                    if (!viewModel.preferencesSaved)
+                      IconButton(
+                        icon: const Icon(
+                          Icons.add_photo_alternate_outlined,
+                          color: Colors.deepPurple,
+                        ),
+                        tooltip: 'Attach image',
+                        onPressed: viewModel.isLoading
+                            ? null
+                            : () =>
+                                context.read<ChatViewModel>().pickImage(),
+                      ),
                     Expanded(
                       child: TextField(
                         controller: _textController,
@@ -162,7 +209,9 @@ class _ChatScreenState extends State<ChatScreen> {
                         decoration: InputDecoration(
                           hintText: viewModel.preferencesSaved
                               ? 'Preferences saved!'
-                              : 'Type your message…',
+                              : viewModel.pendingImageBytes != null
+                                  ? 'Add a caption (optional)…'
+                                  : 'Type your message…',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(24.0),
                           ),
@@ -173,7 +222,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8.0),
+                    const SizedBox(width: 4.0),
                     IconButton(
                       icon: const Icon(Icons.send, color: Colors.deepPurple),
                       onPressed:
@@ -187,6 +236,64 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Dismissible image preview strip shown above the chat input.
+class _ImagePreview extends StatelessWidget {
+  final Uint8List imageBytes;
+  final VoidCallback onRemove;
+
+  const _ImagePreview({required this.imageBytes, required this.onRemove});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: Colors.grey[100],
+      padding: const EdgeInsets.fromLTRB(12.0, 8.0, 4.0, 8.0),
+      child: Row(
+        children: [
+          Stack(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8.0),
+                child: Image.memory(
+                  imageBytes,
+                  height: 80,
+                  width: 80,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              Positioned(
+                top: 2,
+                right: 2,
+                child: GestureDetector(
+                  onTap: onRemove,
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      color: Colors.black54,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.close,
+                      size: 16.0,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 10.0),
+          const Expanded(
+            child: Text(
+              'Image attached — add a caption below (optional)',
+              style: TextStyle(fontSize: 12.0, color: Colors.black54),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../models/chat_message.dart';
 import 'logger_service.dart';
@@ -93,22 +94,33 @@ MANDATORY RULES — violating any of these is not allowed:
     },
   };
 
-  /// Sends [userText] to Gemini with the full conversation [history] and
-  /// returns either a [ChatTextResponse] or a [ChatFunctionResponse].
+  /// Sends [userText] (and optionally [imageBytes]) to Gemini with the full
+  /// conversation [history] and returns either a [ChatTextResponse] or a
+  /// [ChatFunctionResponse].
   Future<ChatResponse> sendMessage(
     String userText,
-    List<ChatMessage> history,
-  ) async {
+    List<ChatMessage> history, {
+    Uint8List? imageBytes,
+  }) async {
     final url = Uri.parse('$_baseUrl/$_model:generateContent?key=$_apiKey');
+
+    // Build parts for the current user turn.
+    final currentParts = <Map<String, dynamic>>[];
+    if (imageBytes != null) {
+      currentParts.add({
+        'inline_data': {
+          'mime_type': 'image/jpeg',
+          'data': base64Encode(imageBytes),
+        },
+      });
+    }
+    currentParts.add(
+      {'text': userText.isEmpty && imageBytes != null ? '[Image shared by user]' : userText},
+    );
 
     final contents = [
       ...history.map((m) => m.toContentMap()),
-      {
-        'role': 'user',
-        'parts': [
-          {'text': userText},
-        ],
-      },
+      {'role': 'user', 'parts': currentParts},
     ];
 
     final body = jsonEncode({

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:typed_data';
 import '../models/chat_message.dart';
 import '../repositories/chat_repository.dart';
 import '../services/chat_services.dart';
@@ -17,11 +19,13 @@ class ChatViewModel extends ChangeNotifier {
   String? _errorMessage;
   String _parentUid = '';
   String _childId = '';
+  Uint8List? _pendingImageBytes;
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);
   bool get isLoading => _isLoading;
   bool get preferencesSaved => _preferencesSaved;
   String? get errorMessage => _errorMessage;
+  Uint8List? get pendingImageBytes => _pendingImageBytes;
 
   /// Initialises (or resets) the chat session for a specific child.
   ///
@@ -35,6 +39,7 @@ class ChatViewModel extends ChangeNotifier {
     _errorMessage = null;
     _isLoading = false;
     // Seed with a friendly opening so the user sees a message immediately.
+    _pendingImageBytes = null;
     _messages.add(
       ChatMessage(
         role: 'model',
@@ -47,12 +52,42 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sends [text] to the model and processes the response.
+  /// Opens the device gallery and stores the picked image as pending.
+  Future<void> pickImage() async {
+    final picker = ImagePicker();
+    final picked = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 70,
+      maxWidth: 1024,
+    );
+    if (picked != null) {
+      _pendingImageBytes = await picked.readAsBytes();
+      notifyListeners();
+    }
+  }
+
+  /// Clears the currently staged image without sending.
+  void clearPendingImage() {
+    _pendingImageBytes = null;
+    notifyListeners();
+  }
+
+  /// Sends [text] (and the pending image, if any) to the model.
   Future<void> sendMessage(String text) async {
-    if (text.trim().isEmpty || _isLoading || _preferencesSaved) return;
+    final trimmedText = text.trim();
+    final hasContent = trimmedText.isNotEmpty || _pendingImageBytes != null;
+    if (!hasContent || _isLoading || _preferencesSaved) return;
+
+    // Capture and clear pending image before async gap.
+    final imageBytes = _pendingImageBytes;
+    _pendingImageBytes = null;
 
     // Append user message to history before sending.
-    final userMessage = ChatMessage(role: 'user', text: text.trim());
+    final userMessage = ChatMessage(
+      role: 'user',
+      text: trimmedText,
+      imageBytes: imageBytes,
+    );
     _messages.add(userMessage);
     _isLoading = true;
     _errorMessage = null;
@@ -65,6 +100,7 @@ class ChatViewModel extends ChangeNotifier {
       final response = await _repository.sendMessage(
         userMessage.text,
         historyBeforeCurrent,
+        imageBytes: imageBytes,
       );
 
       if (response is ChatTextResponse) {
