@@ -391,37 +391,50 @@ class GenerativeAIService {
     try {
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent',
         ),
         headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
         body: jsonEncode({
-          'instances': [
-            {'prompt': prompt},
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt},
+              ],
+            },
           ],
-          'parameters': {'sampleCount': 1},
         }),
       );
 
       if (response.statusCode != 200) {
         Logger.error(
-          'Imagen API error: ${response.statusCode} - ${response.body}',
+          'Image generation API error: ${response.statusCode} - ${response.body}',
         );
         return null;
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final predictions = data['predictions'] as List? ?? [];
+      final candidates = data['candidates'] as List? ?? [];
 
-      if (predictions.isEmpty) {
-        Logger.error('No predictions in Imagen response');
+      if (candidates.isEmpty) {
+        Logger.error('No candidates in image generation response');
         return null;
       }
 
-      final prediction = predictions[0] as Map<String, dynamic>;
-      final bytesBase64 = prediction['bytesBase64Encoded'] as String?;
+      final candidate = candidates[0] as Map<String, dynamic>;
+      final content = candidate['content'] as Map<String, dynamic>?;
+      final parts = content?['parts'] as List? ?? [];
+
+      if (parts.isEmpty) {
+        Logger.error('No image data in response');
+        return null;
+      }
+
+      final part = parts[0] as Map<String, dynamic>;
+      final inlineData = part['inlineData'] as Map<String, dynamic>?;
+      final bytesBase64 = inlineData?['data'] as String?;
 
       if (bytesBase64 == null) {
-        Logger.error('No image data in Imagen response');
+        Logger.error('No image data in response');
         return null;
       }
 
