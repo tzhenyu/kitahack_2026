@@ -64,13 +64,13 @@ class _ChatScreenState extends State<ChatScreen> {
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(8.0),
-          child: Image.memory(imageBytes, width: 200, fit: BoxFit.cover),
+          child: Image.memory(
+            imageBytes,
+            width: double.infinity,
+            fit: BoxFit.cover,
+          ),
         ),
-        if (text.isNotEmpty) ...
-          [
-            const SizedBox(height: 6.0),
-            Text(text),
-          ],
+        if (text.isNotEmpty) ...[const SizedBox(height: 6.0), Text(text)],
       ],
     );
   }
@@ -198,8 +198,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         tooltip: 'Attach image',
                         onPressed: viewModel.isLoading
                             ? null
-                            : () =>
-                                context.read<ChatViewModel>().pickImage(),
+                            : () => context.read<ChatViewModel>().pickImage(),
                       ),
                     Expanded(
                       child: TextField(
@@ -210,8 +209,8 @@ class _ChatScreenState extends State<ChatScreen> {
                           hintText: viewModel.preferencesSaved
                               ? 'Preferences saved!'
                               : viewModel.pendingImageBytes != null
-                                  ? 'Add a caption (optional)…'
-                                  : 'Type your message…',
+                              ? 'Add a caption (optional)…'
+                              : 'Type your message…',
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(24.0),
                           ),

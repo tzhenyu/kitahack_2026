@@ -5,7 +5,8 @@ import 'dart:typed_data';
 class ChatMessage {
   final String role; // 'user' or 'model'
   final String text;
-  final Uint8List? imageBytes; // non-null for user messages that include a photo
+  final Uint8List?
+  imageBytes; // non-null for user messages that include a photo
   final DateTime timestamp;
 
   ChatMessage({
@@ -29,9 +30,11 @@ class ChatMessage {
         },
       });
     }
-    parts.add(
-      {'text': text.isEmpty && imageBytes != null ? '[Image shared by user]' : text},
-    );
+    parts.add({
+      'text': text.isEmpty && imageBytes != null
+          ? '[Image shared by user]'
+          : text,
+    });
     return {'role': role, 'parts': parts};
   }
 }

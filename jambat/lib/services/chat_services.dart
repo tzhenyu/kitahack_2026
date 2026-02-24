@@ -114,9 +114,11 @@ MANDATORY RULES — violating any of these is not allowed:
         },
       });
     }
-    currentParts.add(
-      {'text': userText.isEmpty && imageBytes != null ? '[Image shared by user]' : userText},
-    );
+    currentParts.add({
+      'text': userText.isEmpty && imageBytes != null
+          ? '[Image shared by user]'
+          : userText,
+    });
 
     final contents = [
       ...history.map((m) => m.toContentMap()),

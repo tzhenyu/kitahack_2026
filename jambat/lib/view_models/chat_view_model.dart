@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import 'dart:typed_data';
 import '../models/chat_message.dart';
 import '../repositories/chat_repository.dart';
 import '../services/chat_services.dart';
@@ -54,14 +54,25 @@ class ChatViewModel extends ChangeNotifier {
 
   /// Opens the device gallery and stores the picked image as pending.
   Future<void> pickImage() async {
-    final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 70,
-      maxWidth: 1024,
-    );
-    if (picked != null) {
-      _pendingImageBytes = await picked.readAsBytes();
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 70,
+        maxWidth: 1024,
+      );
+      if (picked != null) {
+        _pendingImageBytes = await picked.readAsBytes();
+        notifyListeners();
+      }
+    } on PlatformException catch (e) {
+      Logger.error('Image picker failed: $e');
+      _errorMessage =
+          'Could not open image picker. Please check app permissions.';
+      notifyListeners();
+    } on Exception catch (e) {
+      Logger.error('Image picker unexpected error: $e');
+      _errorMessage = 'Failed to pick image. Please try again.';
       notifyListeners();
     }
   }
