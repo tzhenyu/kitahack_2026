@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/app_config.dart';
 import '../models/child_profile.dart';
+import '../models/preferences.dart';
 import 'logger_service.dart';
 
 class FirestoreService {
@@ -151,6 +152,23 @@ class FirestoreService {
     }
 
     return ChildProfile.fromMap(childDoc.data() ?? {}, childDoc.id);
+  }
+
+  /// Loads a child document and parses it as [GamePreferences], including
+  /// all preference fields saved by the chatbot (themes, difficulty, etc.).
+  Future<GamePreferences?> getChildPreferences(
+    String parentUid,
+    String childId,
+  ) async {
+    final childDoc = await _db
+        .collection('users')
+        .doc(parentUid)
+        .collection('children')
+        .doc(childId)
+        .get();
+
+    if (!childDoc.exists) return null;
+    return GamePreferences.fromMap(childDoc.data() ?? {}, childDoc.id);
   }
 
   Future<List<Map<String, dynamic>>> fetchBufferSessions(

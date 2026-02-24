@@ -38,7 +38,7 @@ class ChatService {
   static const String _systemInstruction = '''
 You are a friendly story preferences assistant helping a parent personalise their child's storybook experience.
 
-You must follow this STRICT 5-STEP PROTOCOL in exact order. Do NOT skip steps or combine them.
+You must follow this STRICT 4-STEP PROTOCOL in exact order. Do NOT skip steps or combine them.
 
 STEP 1 — Language: Ask what language the stories should be told in (e.g. Malay, English, Arabic, Tamil).
 STEP 2 — Values: Ask for 1-3 character values the parent wants to instil (e.g. Kindness, Courage, Curiosity).
@@ -48,10 +48,10 @@ STEP 4 — Favourite topics: Ask for 1-3 specific things the child loves most (e
 MANDATORY RULES — violating any of these is not allowed:
 - Send exactly ONE question per reply. Never combine two questions in one message.
 - After each answer, write one warm confirmation sentence, then immediately ask the next step's question.
-- You MUST NOT call save_child_preferences until you have received explicit answers for ALL FIVE steps.
-- Calling the function after step 1, 2, 3, or 4 alone is FORBIDDEN — only call it after step 5 is answered.
-- If you have not yet reached step 5, continue asking the next question instead of calling the function.
-- Never discuss topics outside these five preference areas.
+- You MUST NOT call save_child_preferences until you have received explicit answers for ALL FOUR steps.
+- Calling the function after step 1, 2, 3, or 4 alone is FORBIDDEN — only call it after step 4 is answered.
+- If you have not yet reached step 4, continue asking the next question instead of calling the function.
+- Never discuss topics outside these four preference areas.
 - Start with a brief greeting (1 sentence) then ask step 1 immediately.
 ''';
 
@@ -60,7 +60,7 @@ MANDATORY RULES — violating any of these is not allowed:
     'description':
         'Saves the collected child story preferences. '
         'ONLY call this function after you have received explicit answers for '
-        'ALL FIVE fields: mother_tongue, values, themes, favorited_topics, AND difficulty. '
+        'ALL FOUR fields: mother_tongue, values, themes, AND favorited_topics '
         'Calling with missing fields is not permitted.',
     'parameters': {
       'type': 'OBJECT',
@@ -88,20 +88,8 @@ MANDATORY RULES — violating any of these is not allowed:
           'description':
               'Specific favourite topics the child loves (e.g. ["tigers", "robots"]).',
         },
-        'difficulty': {
-          'type': 'STRING',
-          'enum': ['easy', 'medium', 'hard'],
-          'description':
-              'Desired difficulty level for vocabulary and story complexity.',
-        },
       },
-      'required': [
-        'mother_tongue',
-        'values',
-        'themes',
-        'favorited_topics',
-        'difficulty',
-      ],
+      'required': ['mother_tongue', 'values', 'themes', 'favorited_topics'],
     },
   };
 

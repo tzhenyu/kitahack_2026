@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
 import '../services/auth_service.dart';
-import '../services/preference_service.dart';
 import '../view_models/settings_view_model.dart';
 import '../view_models/storybook_view_model.dart';
 
@@ -62,13 +61,24 @@ class _ChildHomeState extends State<ChildHome> {
     );
 
     try {
-      // Load mock preferences
-      final prefs = await PreferenceService.loadMockPreferences();
+      // Load preferences from Firestore for the selected child.
+      final parentUid = _auth.currentUser?.uid;
+      if (parentUid == null) {
+        if (mounted) Navigator.pop(context);
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
+        }
+        return;
+      }
+
+      final prefs = await _fs.getChildPreferences(parentUid, _childId!);
       if (prefs == null) {
         if (mounted) Navigator.pop(context);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to load preferences')),
+            const SnackBar(content: Text('Failed to load child preferences')),
           );
         }
         return;
@@ -77,18 +87,6 @@ class _ChildHomeState extends State<ChildHome> {
       // Generate story via ViewModel
       if (mounted) {
         final viewModel = context.read<StoryViewModel>();
-        final parentUid = _auth.currentUser?.uid;
-
-        if (parentUid == null) {
-          if (mounted) Navigator.pop(context);
-          if (mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
-          }
-          return;
-        }
-
         await viewModel.generateNewStory(
           parentUid,
           _childId!,
