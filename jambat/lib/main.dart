@@ -60,93 +60,87 @@ Future<void> main() async {
     await FirebaseStorage.instance.useStorageEmulator(host, 9199);
   }
 
-  /// Required environment variables for AI content generation:
-  /// - GEMINI_API_KEY: Main API key for text and audio generation
-  /// - IMAGEN_API_KEY_1: First image generation API key (optional, uses main key if not provided)
-  /// - IMAGEN_API_KEY_2: Second image generation API key (optional, uses main key if not provided)
+  /// Required environment variables for AI generation:
+  /// - GEMINI_API_KEY_1: Primary API key
+  /// - GEMINI_API_KEY_2: Second API key (optional, uses KEY_1 if not provided)
+  /// - GEMINI_API_KEY_3: Third API key (optional, uses KEY_1 if not provided)
   ///
   /// To run with environment variables:
-  /// flutter run --dart-define=GEMINI_API_KEY=your_key \
-  ///              --dart-define=IMAGEN_API_KEY_1=your_img_key1 \
-  ///              --dart-define=IMAGEN_API_KEY_2=your_img_key2
+  /// flutter run --dart-define=GEMINI_API_KEY_1=your_key1 \
+  ///              --dart-define=GEMINI_API_KEY_2=your_key2 \
+  ///              --dart-define=GEMINI_API_KEY_3=your_key3
 
-  // Get API key from environment or build constant
-  String apiKey = const String.fromEnvironment(
-    'GEMINI_API_KEY',
+  // Get primary API key (GEMINI_API_KEY_1)
+  String apiKey1 = const String.fromEnvironment(
+    'GEMINI_API_KEY_1',
     defaultValue: '',
   );
-  if (apiKey.isEmpty) {
-    apiKey =
-        dotenv.env['GEMINI_API_KEY'] ??
-        Platform.environment['GEMINI_API_KEY'] ??
-        'YOUR_API_KEY';
+  if (apiKey1.isEmpty) {
+    apiKey1 =
+        dotenv.env['GEMINI_API_KEY_1'] ??
+        Platform.environment['GEMINI_API_KEY_1'] ??
+        '';
   }
 
-  if (apiKey == 'YOUR_API_KEY') {
+  // Fallback: Try old GEMINI_API_KEY name for backward compatibility
+  if (apiKey1.isEmpty) {
+    apiKey1 = const String.fromEnvironment(
+      'GEMINI_API_KEY',
+      defaultValue: '',
+    );
+    if (apiKey1.isEmpty) {
+      apiKey1 =
+          dotenv.env['GEMINI_API_KEY'] ??
+          Platform.environment['GEMINI_API_KEY'] ??
+          'YOUR_API_KEY';
+    }
+  }
+
+  if (apiKey1 == 'YOUR_API_KEY') {
     Logger.warning(
-      'GEMINI_API_KEY not set. Set it with: flutter run --dart-define=GEMINI_API_KEY=your_key_here',
+      'GEMINI_API_KEY_1 not set. Set it with: flutter run --dart-define=GEMINI_API_KEY_1=your_key_here',
     );
   }
 
-  // Get image API keys (optional - defaults to main API key if not provided)
-  String imageApiKey1 = const String.fromEnvironment(
-    'IMAGEN_API_KEY_1',
+  // Get secondary API keys (optional)
+  String apiKey2 = const String.fromEnvironment(
+    'GEMINI_API_KEY_2',
     defaultValue: '',
   );
-  if (imageApiKey1.isEmpty) {
-    imageApiKey1 =
-        dotenv.env['IMAGEN_API_KEY_1'] ??
-        Platform.environment['IMAGEN_API_KEY_1'] ??
+  if (apiKey2.isEmpty) {
+    apiKey2 =
+        dotenv.env['GEMINI_API_KEY_2'] ??
+        Platform.environment['GEMINI_API_KEY_2'] ??
         '';
   }
 
-  String imageApiKey2 = const String.fromEnvironment(
-    'IMAGEN_API_KEY_2',
+  String apiKey3 = const String.fromEnvironment(
+    'GEMINI_API_KEY_3',
     defaultValue: '',
   );
-  if (imageApiKey2.isEmpty) {
-    imageApiKey2 =
-        dotenv.env['IMAGEN_API_KEY_2'] ??
-        Platform.environment['IMAGEN_API_KEY_2'] ??
+  if (apiKey3.isEmpty) {
+    apiKey3 =
+        dotenv.env['GEMINI_API_KEY_3'] ??
+        Platform.environment['GEMINI_API_KEY_3'] ??
         '';
   }
 
-  // Get optional multiple chat API keys for key rotation
-  // Set these with: --dart-define=CHAT_API_KEY_1=key1 --dart-define=CHAT_API_KEY_2=key2 --dart-define=CHAT_API_KEY_3=key3
-  final chatApiKeys = <String>[];
-  
-  // Load up to 5 additional chat keys
-  String chatKey1 = const String.fromEnvironment('CHAT_API_KEY_1', defaultValue: '');
-  String chatKey2 = const String.fromEnvironment('CHAT_API_KEY_2', defaultValue: '');
-  String chatKey3 = const String.fromEnvironment('CHAT_API_KEY_3', defaultValue: '');
-  String chatKey4 = const String.fromEnvironment('CHAT_API_KEY_4', defaultValue: '');
-  String chatKey5 = const String.fromEnvironment('CHAT_API_KEY_5', defaultValue: '');
-  
-  if (chatKey1.isNotEmpty) chatApiKeys.add(chatKey1);
-  if (chatKey2.isNotEmpty) chatApiKeys.add(chatKey2);
-  if (chatKey3.isNotEmpty) chatApiKeys.add(chatKey3);
-  if (chatKey4.isNotEmpty) chatApiKeys.add(chatKey4);
-  if (chatKey5.isNotEmpty) chatApiKeys.add(chatKey5);
-  
-  // Fallback: If no dedicated chat keys, use the main Gemini API key
-  if (chatApiKeys.isEmpty) {
-    chatApiKeys.add(apiKey);
+  // Collect all available API keys for rotation
+  final allApiKeys = <String>[];
+  if (apiKey1.isNotEmpty && apiKey1 != 'YOUR_API_KEY') {
+    allApiKeys.add(apiKey1);
+  }
+  if (apiKey2.isNotEmpty) {
+    allApiKeys.add(apiKey2);
+  }
+  if (apiKey3.isNotEmpty) {
+    allApiKeys.add(apiKey3);
   }
 
-  // Log key setup status
-  Logger.info('API Key Configuration:');
-  Logger.info(
-    '- GEMINI_API_KEY: ${apiKey != 'YOUR_API_KEY' ? 'SET' : 'NOT SET (using default)'}',
-  );
-  Logger.info(
-    '- IMAGEN_API_KEY_1: ${imageApiKey1.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}',
-  );
-  Logger.info(
-    '- IMAGEN_API_KEY_2: ${imageApiKey2.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}',
-  );
-  Logger.info(
-    '- CHAT_API_KEYS: ${chatApiKeys.length} key(s) configured (rotation enabled)',
-  );
+  // Fallback if no keys configured
+  if (allApiKeys.isEmpty) {
+    allApiKeys.add('YOUR_API_KEY');
+  }
 
   runApp(
     MultiProvider(
@@ -154,21 +148,17 @@ Future<void> main() async {
         // Services
         Provider<FirestoreService>(create: (_) => FirestoreService()),
         Provider<GenerativeAIService>(
-          create: (_) => GenerativeAIService(
-            apiKey: apiKey,
-            imageApiKeys: [
-              if (imageApiKey1.isNotEmpty) imageApiKey1,
-              if (imageApiKey2.isNotEmpty) imageApiKey2,
-            ],
-          ),
+          create: (_) => allApiKeys.length > 1
+              ? GenerativeAIService.withKeys(apiKeys: allApiKeys, imageApiKeys: allApiKeys)
+              : GenerativeAIService(apiKey: allApiKeys.first),
         ),
         Provider<StorageService>(create: (_) => StorageService()),
         Provider<TextToSpeechService>(create: (_) => TextToSpeechService()),
-        // ChatService with key rotation support
+        // ChatService with key rotation
         Provider<ChatService>(
-          create: (_) => chatApiKeys.length > 1
-              ? ChatService.withKeys(apiKeys: chatApiKeys)
-              : ChatService(apiKey: chatApiKeys.first),
+          create: (_) => allApiKeys.length > 1
+              ? ChatService.withKeys(apiKeys: allApiKeys)
+              : ChatService(apiKey: allApiKeys.first),
         ),
 
         // Repositories

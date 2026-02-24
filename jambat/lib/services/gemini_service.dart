@@ -18,16 +18,40 @@ import 'word_timing_service.dart';
 import 'rate_limiter_service.dart';
 
 class GenerativeAIService {
-  final String _apiKey;
+  final List<String> _apiKeys;
   final List<String> _imageApiKeys;
+  int _currentApiKeyIndex = 0;
+  int _currentImageKeyIndex = 0;
   static const String _geminiApiUrl =
       'https://generativelanguage.googleapis.com/v1beta/models';
 
   GenerativeAIService({required String apiKey, List<String>? imageApiKeys})
-    : _apiKey = apiKey,
+    : _apiKeys = [apiKey],
       _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
           ? imageApiKeys
           : [apiKey];
+
+  /// Constructor for multiple API keys with round-robin rotation
+  GenerativeAIService.withKeys({required List<String> apiKeys, List<String>? imageApiKeys})
+      : assert(apiKeys.isNotEmpty, 'At least one API key is required'),
+        _apiKeys = apiKeys,
+        _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
+            ? imageApiKeys
+            : apiKeys;
+
+  /// Get next API key for text/narrative generation (round-robin)
+  String _getNextApiKey() {
+    final key = _apiKeys[_currentApiKeyIndex];
+    _currentApiKeyIndex = (_currentApiKeyIndex + 1) % _apiKeys.length;
+    return key;
+  }
+
+  /// Get next image API key (round-robin)
+  String _getNextImageKey() {
+    final key = _imageApiKeys[_currentImageKeyIndex];
+    _currentImageKeyIndex = (_currentImageKeyIndex + 1) % _imageApiKeys.length;
+    return key;
+  }
 
   /// Convert YAML-parsed object to JSON-compatible map/list
   dynamic _convertYamlToDart(dynamic yamlValue) {
@@ -114,7 +138,7 @@ class GenerativeAIService {
 
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -173,8 +197,9 @@ class GenerativeAIService {
     GamePreferences preferences,
   ) async {
     // Apply rate limiting to prevent quota exceeded
-    return geminiRateLimiter.execute(() =>
-        _generateStoryNarrativeInternal(outline, preferences));
+    return geminiRateLimiter.execute(
+      () => _generateStoryNarrativeInternal(outline, preferences),
+    );
   }
 
   /// Internal implementation of story narrative generation.
@@ -189,7 +214,7 @@ class GenerativeAIService {
 
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -268,7 +293,7 @@ class GenerativeAIService {
       // Split into 2 batches
       final midpoint = (descriptions.length / 2).ceil();
       Logger.info(
-        'Splitting ${descriptions.length} pages into 2 batches: Batch 1 (${midpoint} pages), Batch 2 (${descriptions.length - midpoint} pages)',
+        'Splitting ${descriptions.length} pages into 2 batches: Batch 1 ($midpoint pages), Batch 2 (${descriptions.length - midpoint} pages)',
       );
 
       // Generate batches in parallel
@@ -860,7 +885,7 @@ vocabulary_words:
       final prompt = _buildStoryPrompt(preferences, contextTag);
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -919,7 +944,7 @@ vocabulary_words:
           'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:predict',
         ),
         headers: {
-          'x-goog-api-key': _apiKey,
+          'x-goog-api-key': _getNextImageKey(),
           'Content-Type': 'application/json',
         },
         body: jsonEncode({
@@ -973,7 +998,7 @@ vocabulary_words:
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=$_apiKey',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -1444,7 +1469,7 @@ Response (YAML only, no code blocks):
     try {
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({

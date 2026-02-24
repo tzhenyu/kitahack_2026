@@ -32,7 +32,7 @@ final class ChatFunctionResponse extends ChatResponse {
 /// all required preference fields, eliminating a separate extraction step.
 ///
 /// Includes exponential backoff retry logic for quota/rate limit errors (429).
-/// Supports multiple API keys with round-robin rotation for better quota distribution.
+/// Supports key rotation for distributing quota load across multiple keys.
 class ChatService {
   final List<String> _apiKeys;
   int _currentKeyIndex = 0;
@@ -43,12 +43,12 @@ class ChatService {
 
   ChatService({required String apiKey}) : _apiKeys = [apiKey];
 
-  /// Constructor for multiple API keys (recommended for production)
+  /// Constructor for multiple API keys with round-robin rotation
   ChatService.withKeys({required List<String> apiKeys})
       : assert(apiKeys.isNotEmpty, 'At least one API key is required'),
         _apiKeys = apiKeys;
 
-  /// Get next API key in rotation (round-robin)
+  /// Get next API key in round-robin rotation
   String _getNextKey() {
     final key = _apiKeys[_currentKeyIndex];
     _currentKeyIndex = (_currentKeyIndex + 1) % _apiKeys.length;
@@ -131,8 +131,14 @@ MANDATORY RULES — violating any of these is not allowed:
     int retryCount = 0,
   }) async {
     // Apply global rate limiting to prevent quota exceeded
-    return geminiRateLimiter.execute(() =>
-        _sendMessageInternal(userText, history, imageBytes: imageBytes, retryCount: retryCount));
+    return geminiRateLimiter.execute(
+      () => _sendMessageInternal(
+        userText,
+        history,
+        imageBytes: imageBytes,
+        retryCount: retryCount,
+      ),
+    );
   }
 
   /// Internal implementation of chat message sending.
@@ -142,7 +148,6 @@ MANDATORY RULES — violating any of these is not allowed:
     Uint8List? imageBytes,
     int retryCount = 0,
   }) async {
-
     // Build parts for the current user turn.
     final currentParts = <Map<String, dynamic>>[];
     if (imageBytes != null) {
@@ -184,7 +189,7 @@ MANDATORY RULES — violating any of these is not allowed:
     try {
       final apiKey = _getNextKey();
       final url = Uri.parse('$_baseUrl/$_model:generateContent?key=$apiKey');
-      
+
       final response = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
