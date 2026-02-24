@@ -6,6 +6,7 @@ import '../models/app_config.dart';
 import '../models/child_profile.dart';
 import '../view_models/login_view_model.dart';
 import '../screens/game_summary_screen.dart';
+import '../screens/chat_screen.dart';
 
 class ParentHome extends StatefulWidget {
   const ParentHome({super.key});
@@ -50,6 +51,18 @@ class _ParentHomeState extends State<ParentHome> {
           childId: childId,
           childName: childName,
         ),
+      ),
+    );
+  }
+
+  void _openChatScreen(String childId) {
+    final auth = AuthService();
+    final parentUid = auth.currentUser?.uid ?? '';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            ChatScreen(parentUid: parentUid, childId: childId),
       ),
     );
   }
@@ -106,18 +119,6 @@ class _ParentHomeState extends State<ParentHome> {
             const Text(
               'Quick Actions',
               style: TextStyle(fontSize: 18.0, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12.0),
-            ElevatedButton.icon(
-              onPressed: () {
-                Navigator.pushNamed(context, '/chat');
-              },
-              icon: const Icon(Icons.chat),
-              label: const Text('Open Chatbot'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blueAccent,
-                foregroundColor: Colors.white,
-              ),
             ),
             const SizedBox(height: 12.0),
             ElevatedButton(
@@ -183,14 +184,30 @@ class _ParentHomeState extends State<ParentHome> {
                 ),
               ],
             ),
-            ElevatedButton.icon(
-              onPressed: () => _openSummaryScreen(child.id ?? '', child.name),
-              icon: const Icon(Icons.assessment),
-              label: const Text('Summary'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue[600],
-                foregroundColor: Colors.white,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: () => _openChatScreen(child.id ?? ''),
+                  icon: const Icon(Icons.tune, size: 16.0),
+                  label: const Text('Preferences'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.deepPurple,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 8.0),
+                ElevatedButton.icon(
+                  onPressed: () =>
+                      _openSummaryScreen(child.id ?? '', child.name),
+                  icon: const Icon(Icons.assessment, size: 16.0),
+                  label: const Text('Summary'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blue[600],
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

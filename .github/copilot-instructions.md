@@ -634,7 +634,8 @@ class ExampleViewModel extends ChangeNotifier {
 **Core Screens**:
 - `StorybookScreen`: **Gaming Module UI** (~400 lines) with page-swipe reader, progress indicators, audio controls
 - `LoginScreen`: Google Sign-In authentication
-- `OnboardingScreen`: **Chatbot Module placeholder** (needs conversational UI)
+- `OnboardingScreen`: Child profile creation form (separate from chatbot)
+- `ChatScreen`: **Preference-collection chatbot** — opened per-child from `ParentHome`, requires `parentUid` + `childId` params, calls `viewModel.initChat()` in `initState`
 - `ParentHome`/`ChildHome`: Mode-specific dashboards
 
 ### Dependency Injection (`main.dart`)
@@ -648,7 +649,8 @@ MultiProvider(
     Provider<GenerativeAIService>(create: (_) => GenerativeAIService(apiKey: key)),
     Provider<AuthService>(create: (_) => AuthService()),
     Provider<StorageService>(create: (_) => StorageService()),
-    Provider<WordTimingService>(create: (_) => WordTimingService()), // Recent addition
+    Provider<WordTimingService>(create: (_) => WordTimingService()),
+    Provider<ChatService>(create: (_) => ChatService(apiKey: key)), // Direct Gemini HTTP
     
     // 2. Repositories (register as abstract type)
     Provider<AuthRepository>(
@@ -658,7 +660,13 @@ MultiProvider(
       create: (ctx) => FirestoreStoryRepository(
         genaiService: ctx.read<GenerativeAIService>(),
         storageService: ctx.read<StorageService>(),
-        wordTimingService: ctx.read<WordTimingService>(), // Recent addition
+        wordTimingService: ctx.read<WordTimingService>(),
+      ),
+    ),
+    Provider<ChatRepository>(
+      create: (ctx) => GeminiChatRepository(
+        chatService: ctx.read<ChatService>(),
+        firestoreService: ctx.read<FirestoreService>(),
       ),
     ),
     
@@ -669,8 +677,11 @@ MultiProvider(
     ChangeNotifierProvider<StorybookViewModel>(
       create: (ctx) => StorybookViewModel(
         repository: ctx.read<StoryRepository>(),
-        wordTimingService: ctx.read<WordTimingService>(), // Recent addition
+        wordTimingService: ctx.read<WordTimingService>(),
       ),
+    ),
+    ChangeNotifierProvider<ChatViewModel>(
+      create: (ctx) => ChatViewModel(repository: ctx.read<ChatRepository>()),
     ),
   ],
 )
@@ -846,7 +857,7 @@ void _loadStory() {
 | **YAML Content Generation** | ✅ **Phase 5** | `services/gemini_service.dart`, `test/yaml_parsing_test.dart` | **JSON→YAML switch**, literal block scalars, 4-pattern extraction, full Unicode support, **76+ tests passing** |
 | **Error Handling** | ✅ **Recent** | `repositories/firestore_story_repository.dart`, `view_models/storybook_view_model.dart` | **Graceful degradation**: Audio failures don't abort story. Only complete generation failure (null narrative/images) aborts. |
 | **AI Summary** | ✅ **COMPLETE** | `lib/repositories/firestore_game_summary_repository.dart`, `lib/models/{game_summary, metrics_snapshot, summary_content}.dart`, `lib/view_models/game_summary_view_model.dart`, `lib/screens/game_summary_screen.dart` | **On-demand AI analysis** of vocabulary metrics. 4-step pipeline: fetch→aggregate→AI generate→save. Parent insights in child's native language. 3-section response (narrative, stats, recommendations). **33/33 tests passing**. **All bugs fixed**: Firestore Timestamp conversion, parentUid parameter propagation, BuildContext safety patterns. |
-| **Chatbot** | 🚧 Placeholder | `screens/onboarding_screen.dart` | Basic form only; needs conversational UI + Firestore integration |
+| **Chatbot** | ✅ **COMPLETE** | `lib/screens/chat_screen.dart`, `lib/view_models/chat_view_model.dart`, `lib/repositories/chat_repository.dart`, `lib/services/chat_services.dart`, `lib/models/chat_message.dart` | **Gemini-direct multi-turn preference collection** (no Cloud Functions). Collects language, values, themes, difficulty via function calling. `save_child_preferences` Gemini function fires atomically when all 4 fields gathered → `FirestoreService.updateChildPreferences()`. Accessed per-child from `ParentHome` card. `ChatViewModel.initChat(parentUid, childId)` resets state between children. |
 | **Location** | ❌ Future | Dependencies commented out | Needs `LocationService` + Google Places integration |
 | **Interaction** | ❌ Future | TBD | Conversation prompts + DND timer |
 
@@ -1599,6 +1610,46 @@ ChangeNotifierProvider<GameSummaryViewModel>(
 - ✅ **Non-blocking**: Async/await with proper loading UI feedback
 - ✅ **Recent games only**: Analyzes last 10 games for relevance (configurable)
 - ✅ **Follow patterns**: Matches existing MVVM + Repository + YAML-based generation patterns
+
+### Chatbot Implementation
+
+**Purpose**: Conversational preference-collection chatbot that updates an existing child's `mother_tongue`, `values`, `themes`, and `difficulty` fields via Gemini function calling. Parent accesses it per-child from the "Preferences" button on each child card in `ParentHome`.
+
+**Files**:
+- [lib/models/chat_message.dart](lib/models/chat_message.dart): `ChatMessage` model with `toContentMap()` for Gemini `contents` array
+- [lib/services/chat_services.dart](lib/services/chat_services.dart): `ChatService(apiKey)` — direct Gemini HTTP, full conversation history, function calling
+- [lib/repositories/chat_repository.dart](lib/repositories/chat_repository.dart): `ChatRepository` abstract + `GeminiChatRepository` implementation
+- [lib/view_models/chat_view_model.dart](lib/view_models/chat_view_model.dart): `ChatViewModel` with `initChat(parentUid, childId)` reset pattern
+- [lib/screens/chat_screen.dart](lib/screens/chat_screen.dart): Requires `parentUid` + `childId`; calls `initChat` in `initState` via `addPostFrameCallback`
+- [lib/services/firestore_service.dart](lib/services/firestore_service.dart): `updateChildPreferences(parentUid, childId, prefs)` — merge-only update
+
+**Function Calling Pattern**:
+
+The service declares a single `save_child_preferences` function with 4 required fields. Gemini fires it atomically once all are gathered:
+
+```dart
+// ChatService returns a sealed response type
+sealed class ChatResponse { const ChatResponse(); }
+final class ChatTextResponse extends ChatResponse { final String text; ... }
+final class ChatFunctionResponse extends ChatResponse {
+  final Map<String, dynamic> preferences; // mother_tongue, values[], themes[], difficulty
+  ...
+}
+
+// ChatViewModel handles both variants
+if (response is ChatTextResponse) {
+  _messages.add(ChatMessage(role: 'model', text: response.text));
+} else if (response is ChatFunctionResponse) {
+  await _repository.savePreferences(_parentUid, _childId, response.preferences);
+  _preferencesSaved = true; // Shows saved banner, disables input
+}
+```
+
+**System Prompt**: Asks one question at a time, covers exactly 4 topics (language → values → themes → difficulty), calls `save_child_preferences` immediately after the last field is confirmed — no further questions after that.
+
+**State Reset Pattern**: `initChat(parentUid, childId)` clears `_messages`, resets `_preferencesSaved`, and seeds the opening greeting — safe to call for different children without state bleed.
+
+**Firestore Path**: `users/{parentUid}/children/{childId}` — merge update, preserves name/dob/avatar and all other unrelated fields.
 
 ### Critical Development Patterns
 

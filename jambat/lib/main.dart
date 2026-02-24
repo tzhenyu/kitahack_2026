@@ -19,6 +19,7 @@ import 'repositories/vocabulary_repository.dart';
 import 'repositories/firestore_vocabulary_repository.dart';
 import 'repositories/game_summary_repository.dart';
 import 'repositories/firestore_game_summary_repository.dart';
+import 'repositories/chat_repository.dart';
 import 'view_models/login_view_model.dart';
 import 'view_models/game_summary_view_model.dart';
 import 'view_models/settings_view_model.dart';
@@ -35,7 +36,6 @@ import 'screens/child_select.dart';
 import 'screens/detach_screen.dart';
 import 'screens/storybook_screen.dart';
 import 'screens/vocabulary_game_screen.dart';
-import 'screens/chat_screen.dart';
 import 'services/logger_service.dart';
 import 'services/gemini_service.dart';
 import 'services/firestore_service.dart';
@@ -139,7 +139,7 @@ Future<void> main() async {
         ),
         Provider<StorageService>(create: (_) => StorageService()),
         Provider<TextToSpeechService>(create: (_) => TextToSpeechService()),
-        Provider<ChatService>(create: (_) => ChatService()),
+        Provider<ChatService>(create: (_) => ChatService(apiKey: apiKey)),
 
         // Repositories
         Provider<AuthRepository>(create: (_) => FirebaseAuthRepository()),
@@ -159,6 +159,12 @@ Future<void> main() async {
           create: (context) => FirestoreGameSummaryRepository(
             geminiService: context.read<GenerativeAIService>(),
             vocabularyRepository: context.read<VocabularyRepository>(),
+          ),
+        ),
+        Provider<ChatRepository>(
+          create: (context) => GeminiChatRepository(
+            chatService: context.read<ChatService>(),
+            firestoreService: context.read<FirestoreService>(),
           ),
         ),
 
@@ -199,9 +205,8 @@ Future<void> main() async {
           ),
         ),
         ChangeNotifierProvider<ChatViewModel>(
-          create: (context) => ChatViewModel(
-            chatService: context.read<ChatService>(),
-          ),
+          create: (context) =>
+              ChatViewModel(repository: context.read<ChatRepository>()),
         ),
       ],
       child: const MyApp(),
@@ -227,7 +232,6 @@ class MyApp extends StatelessWidget {
         '/onboarding': (context) => const OnboardingScreen(),
         '/select_child': (context) => const ChildSelect(),
         '/detach': (context) => const DetachScreen(),
-        '/chat': (context) => const ChatScreen(),
       },
       onGenerateRoute: (settings) {
         // Handle dynamic routes with parameters

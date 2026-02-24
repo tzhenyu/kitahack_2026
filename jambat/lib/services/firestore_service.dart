@@ -111,6 +111,21 @@ class FirestoreService {
     await logsRef.add({...payload, 'created_at': FieldValue.serverTimestamp()});
   }
 
+  /// Updates preference fields on an existing child document without
+  /// overwriting unchanged fields.
+  Future<void> updateChildPreferences(
+    String parentUid,
+    String childId,
+    Map<String, dynamic> prefs,
+  ) async {
+    await _db
+        .collection('users')
+        .doc(parentUid)
+        .collection('children')
+        .doc(childId)
+        .update(prefs);
+  }
+
   Future<List<ChildProfile>> listChildren(String parentUid) async {
     final childrenRef = _db
         .collection('users')

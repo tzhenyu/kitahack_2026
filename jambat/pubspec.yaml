@@ -37,7 +37,6 @@ dependencies:
   firebase_core: ^3.15.2
   firebase_auth: ^5.0.0
   cloud_firestore: ^5.3.0
-  cloud_functions: ^5.6.2
   firebase_storage: ^12.3.0
   just_audio: ^0.9.36
   google_sign_in: ^6.1.0
