@@ -58,9 +58,8 @@ class FirestoreService {
 
   Future<String> createChildProfile(
     String parentUid,
-    ChildProfile profile, {
-    int initialBuffer = 3,
-  }) async {
+    ChildProfile profile,
+  ) async {
     final childrenRef = _db
         .collection('users')
         .doc(parentUid)
@@ -69,33 +68,7 @@ class FirestoreService {
     final toSave = profile.toMap()..addAll({'is_active': true});
     // ensure created_at is set server-side
     await docRef.set({...toSave, 'created_at': FieldValue.serverTimestamp()});
-    await generateInitialBuffer(parentUid, docRef.id, count: initialBuffer);
     return docRef.id;
-  }
-
-  Future<void> generateInitialBuffer(
-    String parentUid,
-    String childId, {
-    int count = 3,
-  }) async {
-    final bufferRef = _db
-        .collection('users')
-        .doc(parentUid)
-        .collection('children')
-        .doc(childId)
-        .collection('buffer_sessions');
-
-    final batch = _db.batch();
-    for (var i = 3; i < count; i++) {
-      final doc = bufferRef.doc();
-      batch.set(doc, {
-        'title': 'Welcome Session ${i + 1}',
-        'content': 'This is an auto-generated starter session.',
-        'ready': true,
-        'created_at': FieldValue.serverTimestamp(),
-      });
-    }
-    await batch.commit();
   }
 
   Future<void> saveSessionLog(
