@@ -39,9 +39,9 @@ class ChatViewModel extends ChangeNotifier {
       ChatMessage(
         role: 'model',
         text:
-            "Hi there! I'm here to personalise your child's storybook experience. "
-            'What language should the stories be told in? '
-            '(For example: Malay, English, Arabic, Tamil)',
+            "Hi there! I'll ask you a few quick questions to personalise your child's storybook experience. "
+            'First — what language should the stories be told in? '
+            '(e.g. Malay, English, Arabic, Tamil)',
       ),
     );
     notifyListeners();

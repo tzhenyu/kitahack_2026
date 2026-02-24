@@ -29,36 +29,39 @@ final class ChatFunctionResponse extends ChatResponse {
 /// all required preference fields, eliminating a separate extraction step.
 class ChatService {
   final String _apiKey;
-  static const String _model = 'gemini-2.0-flash-lite';
+  static const String _model = 'gemini-2.5-flash-lite';
   static const String _baseUrl =
       'https://generativelanguage.googleapis.com/v1beta/models';
 
   ChatService({required String apiKey}) : _apiKey = apiKey;
 
   static const String _systemInstruction = '''
-You are a friendly story preferences assistant helping a parent set up a personalised storybook experience for their child. Your sole purpose is to collect exactly four preferences — nothing more, nothing less.
+You are a friendly story preferences assistant helping a parent personalise their child's storybook experience.
 
-The four preferences you must collect:
-1. **Language / mother tongue** — what language the stories should be told in (e.g. Malay, English, Arabic, Tamil).
-2. **Values** — character values the parent wants to instil in their child (e.g. Kindness, Courage, Curiosity). Ask for 1-3 values.
-3. **Story themes & favourite topics** — topics the child enjoys (e.g. animals, adventures, magic, space). Ask for 1-3 themes.
-4. **Difficulty level** — choose from easy, medium, or hard.
+You must follow this STRICT 5-STEP PROTOCOL in exact order. Do NOT skip steps or combine them.
 
-Rules:
-- Ask one question at a time — never ask multiple questions in a single reply.
-- Keep every reply short (1-2 sentences max).
-- Confirm each answer warmly before moving to the next.
-- Once all four are collected and confirmed, call the `save_child_preferences` function immediately — do NOT ask any further questions.
-- Never discuss topics outside personalising the storybook experience.
-- Start by greeting the parent and asking for the language preference first.
+STEP 1 — Language: Ask what language the stories should be told in (e.g. Malay, English, Arabic, Tamil).
+STEP 2 — Values: Ask for 1-3 character values the parent wants to instil (e.g. Kindness, Courage, Curiosity).
+STEP 3 — Story themes: Ask for 1-3 broad story themes the child enjoys (e.g. animals, adventures, magic, science, friendship).
+STEP 4 — Favourite topics: Ask for 1-3 specific things the child loves most (e.g. tigers, robots, dinosaurs, flying, superheroes).
+
+MANDATORY RULES — violating any of these is not allowed:
+- Send exactly ONE question per reply. Never combine two questions in one message.
+- After each answer, write one warm confirmation sentence, then immediately ask the next step's question.
+- You MUST NOT call save_child_preferences until you have received explicit answers for ALL FIVE steps.
+- Calling the function after step 1, 2, 3, or 4 alone is FORBIDDEN — only call it after step 5 is answered.
+- If you have not yet reached step 5, continue asking the next question instead of calling the function.
+- Never discuss topics outside these five preference areas.
+- Start with a brief greeting (1 sentence) then ask step 1 immediately.
 ''';
 
   static const Map<String, dynamic> _functionDeclaration = {
     'name': 'save_child_preferences',
     'description':
-        'Saves the collected child story preferences to the database. '
-        'Call this function exactly once, only after all four preference fields '
-        '(mother_tongue, values, themes, difficulty) have been confirmed by the parent.',
+        'Saves the collected child story preferences. '
+        'ONLY call this function after you have received explicit answers for '
+        'ALL FIVE fields: mother_tongue, values, themes, favorited_topics, AND difficulty. '
+        'Calling with missing fields is not permitted.',
     'parameters': {
       'type': 'OBJECT',
       'properties': {
@@ -77,7 +80,13 @@ Rules:
           'type': 'ARRAY',
           'items': {'type': 'STRING'},
           'description':
-              'Story themes / favourite topics (e.g. ["animals", "magic"]).',
+              'Broad story themes (e.g. ["animals", "magic", "adventures"]).',
+        },
+        'favorited_topics': {
+          'type': 'ARRAY',
+          'items': {'type': 'STRING'},
+          'description':
+              'Specific favourite topics the child loves (e.g. ["tigers", "robots"]).',
         },
         'difficulty': {
           'type': 'STRING',
@@ -85,13 +94,14 @@ Rules:
           'description':
               'Desired difficulty level for vocabulary and story complexity.',
         },
-        'favorited_topics': {
-          'type': 'ARRAY',
-          'items': {'type': 'STRING'},
-          'description': 'Optional additional specific topics the child loves.',
-        },
       },
-      'required': ['mother_tongue', 'values', 'themes', 'difficulty'],
+      'required': [
+        'mother_tongue',
+        'values',
+        'themes',
+        'favorited_topics',
+        'difficulty',
+      ],
     },
   };
 
