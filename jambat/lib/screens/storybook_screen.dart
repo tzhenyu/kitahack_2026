@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../view_models/storybook_view_model.dart';
 import '../widgets/story_page_widget.dart';
@@ -32,10 +33,26 @@ class _StorybookScreenState extends State<StorybookScreen> {
     super.initState();
     _pageController = PageController();
 
+    // Lock to landscape orientation
+    _setLandscapeOrientation();
+
     // Load story on first build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadStory();
     });
+  }
+
+  /// Lock the device to landscape orientation (left and right).
+  void _setLandscapeOrientation() {
+    try {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      Logger.info('✓ Landscape orientation locked');
+    } catch (e) {
+      Logger.error('Failed to lock landscape orientation: $e');
+    }
   }
 
   void _loadStory() {
@@ -57,8 +74,22 @@ class _StorybookScreenState extends State<StorybookScreen> {
 
   @override
   void dispose() {
+    // Restore portrait orientation when leaving storybook
+    _restorePortraitOrientation();
     _pageController.dispose();
     super.dispose();
+  }
+
+  /// Restore the device to portrait orientation.
+  void _restorePortraitOrientation() {
+    try {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+      Logger.info('✓ Portrait orientation restored');
+    } catch (e) {
+      Logger.error('Failed to restore portrait orientation: $e');
+    }
   }
 
   @override

@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../view_models/vocabulary_game_view_model.dart';
 import '../widgets/vocab_game_progress_widget.dart';
@@ -38,10 +39,26 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
   @override
   void initState() {
     super.initState();
+
+    // Lock to landscape orientation
+    _setLandscapeOrientation();
+
     // Defer loading until after first build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadGame();
     });
+  }
+
+  /// Lock the device to landscape orientation (left and right).
+  void _setLandscapeOrientation() {
+    try {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } catch (e) {
+      // Silently fail - orientation may not be settable on all platforms
+    }
   }
 
   void _loadGame() {
@@ -68,8 +85,21 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
 
   @override
   void dispose() {
+    // Restore portrait orientation when leaving vocabulary game
+    _restorePortraitOrientation();
     _pageController.dispose();
     super.dispose();
+  }
+
+  /// Restore the device to portrait orientation.
+  void _restorePortraitOrientation() {
+    try {
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+    } catch (e) {
+      // Silently fail - orientation may not be restorable on all platforms
+    }
   }
 
   /// Generate available letters for current word.
