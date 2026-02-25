@@ -15,6 +15,7 @@ class StoryViewModel extends ChangeNotifier {
   int _currentPageIndex = 0;
   bool _isLoading = false;
   String? _errorMessage;
+  String? _snackbarMessage; // Transient snackbar message that auto-pops screen
   String? _progressMessage; // Progress indicator for story generation phases
   bool _isPlaying = false;
   double _audioProgress = 0.0;
@@ -30,6 +31,7 @@ class StoryViewModel extends ChangeNotifier {
   int get currentPageIndex => _currentPageIndex;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  String? get snackbarMessage => _snackbarMessage;
   String? get progressMessage => _progressMessage;
   bool get isPlaying => _isPlaying;
   double get audioProgress => _audioProgress;
@@ -191,7 +193,17 @@ class StoryViewModel extends ChangeNotifier {
       _clearProgressMessage();
     } catch (e) {
       Logger.error('Exception while generating story: $e');
-      _setError('Unable to generate story. Please try again.');
+      final errorMsg = e.toString();
+      
+      // Check if this is a narrative generation failure
+      if (errorMsg.contains('Narrative generation failed')) {
+        // Transient snackbar that auto-pops the screen
+        _snackbarMessage = 'Story generation failed. Please try again.';
+        notifyListeners();
+      } else {
+        // Show persistent error screen with retry option
+        _setError('Unable to generate story. Please try again.');
+      }
       _clearProgressMessage();
     } finally {
       _setLoading(false);
@@ -415,6 +427,11 @@ class StoryViewModel extends ChangeNotifier {
 
   void _clearProgressMessage() {
     _progressMessage = null;
+    notifyListeners();
+  }
+
+  void clearSnackbarMessage() {
+    _snackbarMessage = null;
     notifyListeners();
   }
 }

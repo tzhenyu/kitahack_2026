@@ -105,6 +105,31 @@ class _StorybookScreenState extends State<StorybookScreen> {
         ),
         body: Consumer<StoryViewModel>(
           builder: (context, viewModel, _) {
+            // Handle narrative generation failure with snackbar + auto-pop
+            if (viewModel.snackbarMessage != null) {
+              Future.microtask(() {
+                if (context.mounted) {
+                  final message = viewModel.snackbarMessage;
+                  // Clear message immediately to prevent duplicate snackbars
+                  viewModel.clearSnackbarMessage();
+                  
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(message!),
+                      backgroundColor: Colors.red[400],
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                  // Auto-pop after snackbar duration
+                  Future.delayed(const Duration(seconds: 2), () {
+                    if (context.mounted) {
+                      Navigator.pop(context);
+                    }
+                  });
+                }
+              });
+            }
+
             if (viewModel.isLoading) {
               return _LoadingScreen(progressMessage: viewModel.progressMessage);
             }
@@ -262,18 +287,28 @@ class _StoryContent extends StatelessWidget {
                   await viewModel.finishStory(childId);
 
                   if (context.mounted) {
-                    // Navigate to vocabulary game
-                    // Debug logging
-                    Logger.info('Story loaded: ${story != null}');
-                    Logger.info('Story outline: ${story?.outline != null}');
-                    Logger.info(
-                      'Vocabulary words: ${story?.outline?.vocabularyWords.length ?? 0}',
-                    );
-
-                    if (story != null &&
+                    // Check actual vocabulary availability
+                    final hasVocab = story != null &&
                         story.outline != null &&
-                        story.outline!.vocabularyWords.isNotEmpty) {
-                      Logger.info('Entering vocabulary game navigation branch');
+                        story.outline!.vocabularyWords.isNotEmpty;
+
+                    // Check image availability (for diagnostics)
+                    final pageImages = story?.pages.where(
+                          (p) => p.imageUrl != null && p.imageUrl!.isNotEmpty,
+                        ).length ?? 0;
+                    
+                    // Check audio availability (for diagnostics)
+                    final pageAudio = story?.pages.where(
+                          (p) => p.audioUrl != null && p.audioUrl!.isNotEmpty,
+                        ).length ?? 0;
+
+                    Logger.info('Story completion check:');
+                    Logger.info('  - Vocabulary: $hasVocab (${story?.outline?.vocabularyWords.length ?? 0} words)');
+                    Logger.info('  - Images: $pageImages/${story?.pages.length ?? 0} pages');
+                    Logger.info('  - Audio: $pageAudio/${story?.pages.length ?? 0} pages');
+
+                    if (hasVocab) {
+                      Logger.info('✓ Proceeding to vocabulary game');
 
                       // Capture Navigator BEFORE async operations to avoid context issues
                       final navigator = Navigator.of(context);
@@ -314,9 +349,18 @@ class _StoryContent extends StatelessWidget {
                     } else {
                       // No vocabulary data, just go back
                       Logger.warning(
-                        'No vocabulary data - returning to child home',
+                        'No vocabulary data - vocabulary game unavailable',
                       );
-                      Navigator.pop(context);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Story complete! Return to home to continue.',
+                            ),
+                          ),
+                        );
+                        Navigator.pop(context);
+                      }
                     }
                   }
                 },

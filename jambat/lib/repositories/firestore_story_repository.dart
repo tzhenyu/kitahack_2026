@@ -121,7 +121,7 @@ class FirestoreStoryRepository implements StoryRepository {
 
       if (narrative == null) {
         Logger.error('Narrative generation failed - story generation aborted');
-        return null;
+        throw Exception('Narrative generation failed. Unable to create your story. Please try again.');
       }
 
       Logger.success('Parallel narrative and image generation completed');
