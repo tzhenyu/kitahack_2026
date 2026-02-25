@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'remote_config_service.dart';
 import '../models/story_model.dart';
 import '../models/story_page.dart';
 import '../models/preferences.dart';
@@ -20,26 +21,33 @@ import 'rate_limiter_service.dart';
 class GenerativeAIService {
   final List<String> _apiKeys;
   final List<String> _imageApiKeys;
+  final RemoteConfigService _remoteConfig;
   int _currentApiKeyIndex = 0;
   int _currentImageKeyIndex = 0;
   static const String _geminiApiUrl =
       'https://generativelanguage.googleapis.com/v1beta/models';
 
-  GenerativeAIService({required String apiKey, List<String>? imageApiKeys})
-    : _apiKeys = [apiKey],
-      _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
-          ? imageApiKeys
-          : [apiKey];
+  GenerativeAIService({
+    required String apiKey,
+    List<String>? imageApiKeys,
+    RemoteConfigService? remoteConfig,
+  }) : _apiKeys = [apiKey],
+       _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
+           ? imageApiKeys
+           : [apiKey],
+       _remoteConfig = remoteConfig ?? RemoteConfigService();
 
   /// Constructor for multiple API keys with round-robin rotation
   GenerativeAIService.withKeys({
     required List<String> apiKeys,
     List<String>? imageApiKeys,
+    RemoteConfigService? remoteConfig,
   }) : assert(apiKeys.isNotEmpty, 'At least one API key is required'),
        _apiKeys = apiKeys,
        _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
            ? imageApiKeys
-           : apiKeys;
+           : apiKeys,
+       _remoteConfig = remoteConfig ?? RemoteConfigService();
 
   /// Get next API key for text/narrative generation (round-robin)
   String _getNextApiKey() {
@@ -180,6 +188,9 @@ class GenerativeAIService {
   ///
   /// This creates a template for story consistency before narrative expansion.
   /// The outline includes character details that will be used across all images.
+  /// 
+  /// Uses remote config for model selection and generation parameters to allow
+  /// runtime changes without redeploy.
   Future<StoryOutline?> generateStoryOutline(
     GamePreferences preferences, {
     String? contextTag,
@@ -187,11 +198,22 @@ class GenerativeAIService {
     try {
       Logger.info('Generating story outline for ${preferences.name}...');
 
+      // Get configuration from remote config
+      final outlineModel = _remoteConfig.getOutlineModel();
+      final temperature = _remoteConfig.getGenerationTemperature();
+      final maxTokens = _remoteConfig.getOutlineMaxTokens();
+
+      if (_remoteConfig.isDetailedLoggingEnabled()) {
+        Logger.info(
+          'Outline generation config: model=$outlineModel, temp=$temperature, maxTokens=$maxTokens',
+        );
+      }
+
       final prompt = _buildOutlinePrompt(preferences, contextTag);
 
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
+          '$_geminiApiUrl/$outlineModel:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -203,9 +225,9 @@ class GenerativeAIService {
             },
           ],
           'generationConfig': {
-            'temperature': 0.7,
+            'temperature': temperature,
             'topP': 0.95,
-            'maxOutputTokens': 8192,
+            'maxOutputTokens': maxTokens,
             'responseMimeType': 'application/json',
             'responseSchema': _outlineSchema,
           },
@@ -258,6 +280,8 @@ class GenerativeAIService {
   }
 
   /// Internal implementation of story narrative generation.
+  ///
+  /// Uses remote config for model selection and generation parameters.
   Future<StoryModel?> _generateStoryNarrativeInternal(
     StoryOutline outline,
     GamePreferences preferences,
@@ -265,11 +289,22 @@ class GenerativeAIService {
     try {
       Logger.info('Generating narrative for ${outline.title}...');
 
+      // Get configuration from remote config
+      final narrativeModel = _remoteConfig.getNarrativeModel();
+      final temperature = _remoteConfig.getGenerationTemperature();
+      final maxTokens = _remoteConfig.getNarrativeMaxTokens();
+
+      if (_remoteConfig.isDetailedLoggingEnabled()) {
+        Logger.info(
+          'Narrative generation config: model=$narrativeModel, temp=$temperature, maxTokens=$maxTokens',
+        );
+      }
+
       final prompt = _buildNarrativePrompt(outline, preferences);
 
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
+          '$_geminiApiUrl/$narrativeModel:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -281,9 +316,9 @@ class GenerativeAIService {
             },
           ],
           'generationConfig': {
-            'temperature': 0.7,
+            'temperature': temperature,
             'topP': 0.95,
-            'maxOutputTokens': 8192,
+            'maxOutputTokens': maxTokens,
             'responseMimeType': 'application/json',
             'responseSchema': _narrativeSchema,
           },

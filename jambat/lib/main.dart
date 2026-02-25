@@ -44,6 +44,7 @@ import 'services/firestore_service.dart';
 import 'services/storage_service.dart';
 import 'services/text_to_speech_service.dart';
 import 'services/vocabulary_difficulty_service.dart';
+import 'services/remote_config_service.dart';
 import 'services/chat_services.dart';
 
 Future<void> main() async {
@@ -54,6 +55,15 @@ Future<void> main() async {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await dotenv.load(fileName: '.env');
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  // Initialize Firebase Remote Config for runtime configuration management
+  final remoteConfigService = RemoteConfigService();
+  try {
+    await remoteConfigService.initialize();
+    Logger.success('Firebase Remote Config initialized');
+  } catch (e) {
+    Logger.warning('Failed to initialize Remote Config, using defaults: $e');
+  }
 
   final useEmulator = dotenv.env['USE_FIREBASE_EMULATOR'] == 'true';
   if (useEmulator) {
@@ -131,16 +141,21 @@ Future<void> main() async {
       providers: [
         // Configuration
         Provider<GenerationConfig>(create: (_) => generationConfig),
+        Provider<RemoteConfigService>(create: (_) => remoteConfigService),
 
         // Services
         Provider<FirestoreService>(create: (_) => FirestoreService()),
         Provider<GenerativeAIService>(
-          create: (_) => allApiKeys.length > 1
+          create: (context) => allApiKeys.length > 1
               ? GenerativeAIService.withKeys(
                   apiKeys: allApiKeys,
                   imageApiKeys: allApiKeys,
+                  remoteConfig: context.read<RemoteConfigService>(),
                 )
-              : GenerativeAIService(apiKey: allApiKeys.first),
+              : GenerativeAIService(
+                  apiKey: allApiKeys.first,
+                  remoteConfig: context.read<RemoteConfigService>(),
+                ),
         ),
         Provider<StorageService>(create: (_) => StorageService()),
         Provider<TextToSpeechService>(create: (_) => TextToSpeechService()),

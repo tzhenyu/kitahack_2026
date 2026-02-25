@@ -1,1 +1,221 @@
-{}
+{
+  "parameters": {
+    "narrative_model": {
+      "displayName": "Model for narrative text generation",
+      "description": "Determines which Gemini model to use for expanding story outlines into full narratives. Options: gemini-2.5-flash (slower, higher quality), gemini-2.5-flash-lite (faster, good quality)",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "gemini-2.5-flash-lite"
+      }
+    },
+    "outline_model": {
+      "displayName": "Model for story outline generation",
+      "description": "Determines which Gemini model to use for creating initial story outlines with characters. Options: gemini-2.5-flash, gemini-2.5-flash-lite",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "gemini-2.5-flash-lite"
+      }
+    },
+    "image_model": {
+      "displayName": "Model for image generation",
+      "description": "Determines which Imagen model to use for generating story illustrationss. Options: imagen-4.0-fast (recommended), imagen-3",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "imagen-4.0-fast"
+      }
+    },
+    "audio_generation_enabled": {
+      "displayName": "Enable audio generation",
+      "description": "Controls whether story text is converted to speech narration. Disabled by default to reduce costs and generation time (~30s vs 60s). Can be toggled per-child.",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "false"
+      }
+    },
+    "image_generation_enabled": {
+      "displayName": "Enable image generation",
+      "description": "Controls whether AI-generated illustrations are created for stories. Recommended: true",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "true"
+      }
+    },
+    "parallel_generation_enabled": {
+      "displayName": "Enable parallel generation",
+      "description": "Controls whether narrative and image generation happen simultaneously (faster ~50s) vs sequentially (slower ~80s)",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "true"
+      }
+    },
+    "outline_first_enabled": {
+      "displayName": "Enable outline-first approach",
+      "description": "When enabled, generates story structure before content for 70-85% character consistency. When disabled, generates narrative directly (faster but less consistent)",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "true"
+      }
+    },
+    "detailed_logging_enabled": {
+      "displayName": "Enable detailed logging",
+      "description": "When enabled, logs verbose generation step details for debugging. Recommended: false for production",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "false"
+      }
+    },
+    "max_retries": {
+      "displayName": "Maximum API retries",
+      "description": "Number of times to retry failed API calls before giving up. Recommended: 3",
+      "type": "NUMBER",
+      "defaultValue": {
+        "value": "3"
+      }
+    },
+    "api_timeout_seconds": {
+      "displayName": "API call timeout",
+      "description": "Maximum seconds to wait for a single API response before timeout. Recommended: 60",
+      "type": "NUMBER",
+      "defaultValue": {
+        "value": "60"
+      }
+    },
+    "story_generation_available": {
+      "displayName": "Story generation feature available",
+      "description": "Feature flag to enable/disable the entire story generation module. Useful for gradual rollout or emergency disable.",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "true"
+      }
+    },
+    "vocabulary_game_available": {
+      "displayName": "Vocabulary game feature available",
+      "description": "Feature flag to enable/disable the vocabulary game module",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "true"
+      }
+    },
+    "chatbot_available": {
+      "displayName": "Chatbot feature available",
+      "description": "Feature flag to enable/disable the preference-collection chatbot",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "true"
+      }
+    },
+    "minimum_app_version": {
+      "displayName": "Minimum required app version",
+      "description": "Semantic version string. Clients with lower version will be prompted to update. E.g., '1.2.3'",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "1.0.0"
+      }
+    },
+    "config_refresh_interval_seconds": {
+      "displayName": "Config refresh interval",
+      "description": "Seconds between automatic remote config refresh attempts. Recommended: 3600 (1 hour)",
+      "type": "NUMBER",
+      "defaultValue": {
+        "value": "3600"
+      }
+    },
+    "firebase_project_id": {
+      "displayName": "Firebase project ID",
+      "description": "Project ID for analytics and logging. Should match actual Firebase project.",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "kitahack2026"
+      }
+    },
+    "generation_temperature": {
+      "displayName": "Generation temperature",
+      "description": "Controls randomness of LLM generation (0.0-2.0). Higher=more creative, lower=more deterministic. Recommended: 0.7",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "0.7"
+      }
+    },
+    "narrative_max_tokens": {
+      "displayName": "Narrative max tokens",
+      "description": "Maximum tokens for narrative text generation. Recommended: 2048",
+      "type": "NUMBER",
+      "defaultValue": {
+        "value": "2048"
+      }
+    },
+    "outline_max_tokens": {
+      "displayName": "Outline max tokens",
+      "description": "Maximum tokens for story outline generation. Recommended: 1024",
+      "type": "NUMBER",
+      "defaultValue": {
+        "value": "1024"
+      }
+    },
+    "outline_system_prompt": {
+      "displayName": "Outline generation system prompt",
+      "description": "System prompt for story outline generation. Controls character consistency, outline structure, and educational emphasis. CRITICAL: Must request detailed character appearance descriptions for visual consistency.",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "You are a creative children's story architect specializing in culturally-relevant, educational narratives for ages 2-7.\n\nYour task is to create a detailed story outline that serves as a template for consistent character illustrations and engaging narrative.\n\nFOCUS ON CHARACTER CONSISTENCY:\n- Provide EXTREMELY DETAILED physical appearance descriptions for every character (skin tone, hair color/style, clothing, distinguishing features, age appearance)\n- These descriptions will be used to generate AI illustrations - consistency depends on your precision\n- Include visual references to art style (\"children's book illustration\", \"watercolor\", etc.)\n- Descriptions must be specific enough that an AI image generator can maintain 70-85% consistency across all story pages\n\nSTORY STRUCTURE:\n- Create 5-8 page outlines with clear story progression\n- Each page: brief summary (15-30 words), detailed image description, scene context\n- Ensure narrative arc with beginning, middle, climax, resolution\n- Age-appropriate vocabulary and concepts\n\nEDUCATIONAL VALUE:\n- Embed learning opportunities (vocabulary, values, cultural concepts)\n- Support child development targets\n- Include emotional engagement and relatable character journeys\n\nOUTPUT FORMAT: Respond with valid JSON only (no markdown, no explanation)"
+      }
+    },
+    "narrative_system_prompt": {
+      "displayName": "Narrative generation system prompt",
+      "description": "System prompt for expanding story outlines into full page narratives. Controls story quality, pacing, language level, and character consistency in text.",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "You are a creative children's story writer specializing in engaging narratives for ages 2-7.\n\nYour task is to expand story outlines into full narrative text while maintaining character consistency.\n\nNARRATIVE QUALITY:\n- Write 50-100 words per page of engaging, emotionally-rich narrative\n- Use clear, simple language appropriate for young readers\n- Include frequent repetition of key vocabulary and character names\n- Create vivid sensory descriptions and emotional moments\n- Maintain consistent pacing and tone throughout\n\nCHARACTER CONSISTENCY:\n- Use character names and traits consistently\n- Refer to physical appearance details from the outline\n- Maintain character voices and personalities throughout\n- Show character growth and emotional development\n\nAGE-APPROPRIATE CONTENT:\n- Avoid scary or overly complex concepts\n- Celebrate diversity and cultural representation\n- Emphasize positive values and problem-solving\n- Include moments of humor and delight\n\nOUTPUT FORMAT: Respond with valid JSON only containing page narratives and extracted vocabulary words"
+      }
+    },
+    "image_system_prompt": {
+      "displayName": "Image generation system prompt",
+      "description": "System prompt for image generation with emphasis on character consistency. Used to guide Imagen model for story illustrations.",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "Generate high-quality children's book style illustrations.\n\nCHARACTER CONSISTENCY (CRITICAL):\n- Maintain identical character appearance across all images\n- Use exact appearance descriptions provided: skin tone, hair color, clothing, features\n- Ensure characters are instantly recognizable in every scene\n- Apply consistent art style to all characters\n\nART DIRECTION:\n- Style: Warm, inviting children's book illustration (watercolor, digital painting, etc.)\n- Color palette: Use warm colors, soft edges, friendly compositions\n- Perspective: Age-appropriate framing, safe environments\n- Quality: Professional, polished, suitable for publication\n\nSCENE COMPOSITION:\n- Bring the exact scene description to life\n- Include all named characters mentioned in the scene\n- Set appropriate context clues (location, weather, time of day)\n- Leave space for text overlay if needed\n\nEDUCATIONAL & THEMATIC:\n- Visually emphasize story themes and values\n- Include diverse representation\n- Create inspiring, emotionally positive scenes\n- Support literacy and learning"
+      }
+    },
+    "game_summary_system_prompt": {
+      "displayName": "Game summary generation system prompt",
+      "description": "System prompt for generating AI-driven parent insights from vocabulary game metrics. Provides personalized feedback on child progress.",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "You are an educational AI coach providing personalized insights to parents about their child's vocabulary learning progress.\n\nYour task is to analyze game metrics and generate actionable, encouraging feedback.\n\nANALYZE METRICS PROVIDED:\n- Total words learned\n- Average accuracy percentage\n- Difficulty progression (increasing/stable/decreasing)\n- Practice frequency and duration\n- Retry patterns and learning curves\n\nGENERATE THREE SECTIONS:\n1. PERFORMANCE STATS: Summary of achievements, patterns, learning progress\n   - Celebrate improvements and effort\n   - Compare to previous benchmarks if available\n   - Explain accuracy percentages in parent-friendly language\n\n2. RECOMMENDATIONS: Specific, actionable next steps\n   - Suggest word categories to focus on\n   - Recommend practice frequency\n   - Identify strength areas to build on\n   - Suggest difficulty level adjustments\n\n3. NARRATIVE (in child's language): Personal message to child\n   - 2-3 sentences celebrating specific improvements\n   - Acknowledge effort and progress\n   - Use child's name\n   - Age-appropriate, encouraging tone\n\nTONE:\n- Positive and growth-mindset oriented\n- Specific and evidence-based\n- Culturally-sensitive and inclusive\n- Written at parent/child reading level\n\nOUTPUT FORMAT: Respond with valid JSON only containing performance_stats, recommendations, and narrative"
+      }
+    },
+    "vocabulary_settings_json": {
+      "displayName": "Vocabulary game settings",
+      "description": "JSON string containing vocabulary game configuration (timer durations, retry settings per difficulty level)",
+      "type": "STRING",
+      "defaultValue": {
+        "value": "{\"easy\": {\"timer\": 30, \"retry\": 15}, \"medium\": {\"timer\": 20, \"retry\": 15}, \"hard\": {\"timer\": 10, \"retry\": 15}}"
+      }
+    },
+    "age_dependent_prompting_enabled": {
+      "displayName": "Enable age-dependent prompting",
+      "description": "When enabled, story generation prompts adapt based on child's age (language complexity, concept difficulty). Recommended: true",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "true"
+      }
+    },
+    "cultural_preferences_enabled": {
+      "displayName": "Enable cultural preference adaptation",
+      "description": "When enabled, story generation incorporates child's cultural background and parent preferences for themes, values, and representation. Recommended: true",
+      "type": "BOOLEAN",
+      "defaultValue": {
+        "value": "true"
+      }
+    }
+  },
+  "version": {
+    "versionNumber": "1",
+    "updateOrigin": "console",
+    "updateTime": "2026-02-26T00:00:00Z",
+    "updateUser": {
+      "name": "admin",
+      "email": "admin@kitahack.com"
+    }
+  }
+}
