@@ -402,7 +402,10 @@ class GenerativeAIService {
             pageNumber,
           );
 
-          final imageData = await _generateSingleImage(prompt, apiKey);
+          // Rate limit image generation to prevent 429 errors
+          final imageData = await imageRateLimiter.execute(
+            () => _generateSingleImage(prompt, apiKey),
+          );
           results.add(imageData);
 
           if (imageData != null) {
@@ -426,83 +429,61 @@ class GenerativeAIService {
     }
   }
 
-  /// Generate a single image with consistent character descriptions.
+  /// Generate a single image using Imagen 4.0 fast model API.
+  /// Reference: https://firebase.google.com/docs/ai-logic/generate-images-imagen
   Future<String?> _generateSingleImage(String prompt, String apiKey) async {
     try {
-      // Use gemini-2.5-flash-image (Nano Banana) for text-to-image generation
-      // Reference: https://ai.google.dev/gemini-api/docs/image-generation
+      Logger.info('Generating image with Imagen 4.0...');
+
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=$apiKey',
+          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
         ),
-        headers: {'Content-Type': 'application/json'},
+        headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
         body: jsonEncode({
-          'contents': [
-            {
-              'parts': [
-                {'text': prompt},
-              ],
-            },
+          'instances': [
+            {'prompt': prompt},
           ],
-          'generationConfig': {
-            'temperature': 1.0,
-            'topP': 0.95,
-            'topK': 40,
+          'parameters': {
+            'sampleCount': 1,
+            'aspectRatio': '1:1',
+            'outputPixelRatio': '512x512',
           },
         }),
       );
 
       if (response.statusCode != 200) {
         Logger.error(
-          'Image generation API error: ${response.statusCode} - ${response.body}',
+          'Imagen 4.0 API error: ${response.statusCode} - ${response.body}',
         );
         return null;
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final candidates = data['candidates'] as List? ?? [];
+      final predictions = data['predictions'] as List? ?? [];
 
-      if (candidates.isEmpty) {
-        Logger.error('No candidates in image generation response');
+      if (predictions.isEmpty) {
+        Logger.error('No predictions in Imagen response');
         return null;
       }
 
-      final candidate = candidates[0] as Map<String, dynamic>;
-      final content = candidate['content'] as Map<String, dynamic>?;
-      final parts = content?['parts'] as List? ?? [];
+      final prediction = predictions[0] as Map<String, dynamic>;
+      final bytesBase64 = prediction['bytesBase64Encoded'] as String?;
 
-      if (parts.isEmpty) {
-        Logger.error('No image parts in response');
+      if (bytesBase64 == null || bytesBase64.isEmpty) {
+        Logger.error('No image data in Imagen response');
         return null;
       }
 
-      // Extract the first image from response parts
-      for (final part in parts) {
-        final partMap = part as Map<String, dynamic>?;
-        if (partMap == null) continue;
-
-        // Handle inline_data (standard response format)
-        if (partMap.containsKey('inline_data')) {
-          final inlineData = partMap['inline_data'] as Map<String, dynamic>?;
-          if (inlineData != null) {
-            final bytesBase64 = inlineData['data'] as String?;
-            if (bytesBase64 != null && bytesBase64.isNotEmpty) {
-              Logger.info('Successfully extracted base64 image data');
-              return bytesBase64;
-            }
-          }
-        }
-      }
-
-      Logger.error('No inline image data found in response parts');
-      return null;
+      Logger.success('Image generated successfully with Imagen 4.0');
+      return bytesBase64; // Return raw base64 data for storage upload
     } catch (e) {
-      Logger.error('Failed to generate single image: $e');
+      Logger.error('Failed to generate image with Imagen 4.0: $e');
       return null;
     }
   }
 
-  /// Build a prompt that includes character descriptions for consistency.
+  /// Build a prompt optimized for Imagen 4.0 with character consistency.
   String _buildConsistentImagePrompt(
     String sceneDescription,
     StoryOutline outline,
@@ -514,21 +495,24 @@ class GenerativeAIService {
 
     return '''${outline.artStyleInstruction}
 
-MAINTAIN THESE CHARACTERS EXACTLY (same appearance in every image):
+CHARACTERS (maintain identical appearance):
 $characterBlock
 
 COLOR PALETTE: ${outline.colorPalette}
 
-SCENE (Page $pageNumber): $sceneDescription
+PAGE $pageNumber SCENE:
+$sceneDescription
 
 VISUAL SEED: ${outline.visualSeed}
 
-INSTRUCTIONS:
-- Keep character appearances IDENTICAL across all scenes
-- Use consistent art style and color palette
-- High quality children's illustration
-- No text in image
-- 16:9 aspect ratio
+REQUIREMENTS:
+- Render characters with EXACT same appearance as all previous scenes
+- Consistent art style and color palette throughout
+- High-quality children's book illustration style
+- Appropriate for ages 3-8
+- Clear, engaging visual narrative
+- No text or letters in image
+- Square format (1:1 aspect ratio)
 ''';
   }
 
@@ -954,7 +938,7 @@ Expand the story now.''';
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${_getNextImageKey()}',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${_getNextImageKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -965,7 +949,12 @@ Expand the story now.''';
               ],
             },
           ],
-          'generationConfig': {'temperature': 1.0, 'topP': 0.95, 'topK': 40},
+          'generationConfig': {
+            'temperature': 1.0,
+            'topP': 0.95,
+            'topK': 40,
+            'maxOutputTokens': 2048,
+          },
         }),
       );
 
