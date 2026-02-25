@@ -1430,6 +1430,10 @@ Generate the story now:
     int minDifficulty = 3;
     int maxDifficulty = 1;
     int totalTimeSeconds = 0;
+    double totalTracingCompletion = 0;
+    int tracingMetricsCount = 0;
+    int tapCorrectCount = 0;
+    int tapTotalCount = 0;
 
     for (final metric in gameMetrics) {
       totalWords += metric['total_words'] as int? ?? 0;
@@ -1442,10 +1446,33 @@ Generate the story now:
 
       minDifficulty = startLevel < minDifficulty ? startLevel : minDifficulty;
       maxDifficulty = endLevel > maxDifficulty ? endLevel : maxDifficulty;
+
+      // Aggregate new tracing metrics
+      final wordsDetail = metric['words_detail'] as List<dynamic>? ?? [];
+      for (final word in wordsDetail) {
+        final tracingCompletion =
+            word['tracing_completion_percentage'] as double? ?? 0;
+        if (tracingCompletion > 0) {
+          totalTracingCompletion += tracingCompletion;
+          tracingMetricsCount++;
+        }
+
+        final tapCorrect = word['tap_answer_correct'] as bool? ?? false;
+        if (tapCorrect) {
+          tapCorrectCount++;
+        }
+        tapTotalCount++;
+      }
     }
 
     final avgAccuracy = gameMetrics.isNotEmpty
         ? totalAccuracy / gameMetrics.length
+        : 0;
+    final avgTracingCompletion = tracingMetricsCount > 0
+        ? totalTracingCompletion / tracingMetricsCount
+        : 0;
+    final tapAccuracy = tapTotalCount > 0
+        ? (tapCorrectCount / tapTotalCount) * 100
         : 0;
     final difficultyProgression = maxDifficulty > minDifficulty
         ? 'improving'
@@ -1455,21 +1482,27 @@ Generate the story now:
 
     final prompt =
         '''
-Analyze this child's vocabulary learning performance and provide structured feedback.
+Analyze this child's vocabulary learning performance (Trace + Confirm game) and provide structured feedback.
 
 Child's Name: $childName
 Language: $language
 Games Played: ${gameMetrics.length}
-Total Words Learned: $totalWords
+Total Words Practiced: $totalWords
 Correct Answers: $correctWords
-Average Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
-Difficulty Progression: $difficultyProgression (from level $minDifficulty to $maxDifficulty)
-Total Practice Time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
+Overall Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
+
+Trace + Confirm Metrics:
+- Average Tracing Completion: ${avgTracingCompletion.toStringAsFixed(1)}%
+- Tap Question Accuracy: ${tapAccuracy.toStringAsFixed(1)}%
+- Difficulty Progression: $difficultyProgression (from level $minDifficulty to $maxDifficulty)
+- Total Practice Time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
+
+Game Format: The child traces dotted words with their finger (motor engagement), then validates understanding by selecting the correct word from 3 options (cognitive recognition).
 
 Generate structured feedback with three fields:
-- performance_stats: Summary of the child's performance (accuracy, word count, time investment), improvements observed, and difficulty levels achieved
-- recommendations: 2-3 specific focus areas based on performance gaps, suggested word types to practice, frequency or difficulty adjustments
-- narrative: 2-3 warm encouraging sentences in $language addressed to $childName by name, referencing specific improvements
+- performance_stats: Summary of both tracing motor skills and cognitive recognition accuracy, patterns observed, difficulty progression
+- recommendations: 2-3 specific focus areas (e.g., tracing completion vs. recognition gaps), suggested practice types, frequency or difficulty adjustments
+- narrative: 2-3 warm encouraging sentences in $language addressed to $childName by name, highlighting strengths in tracing or recognition specifically
 ''';
 
     try {
