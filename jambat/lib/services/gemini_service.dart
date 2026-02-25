@@ -429,11 +429,13 @@ class GenerativeAIService {
   /// Generate a single image with consistent character descriptions.
   Future<String?> _generateSingleImage(String prompt, String apiKey) async {
     try {
+      // Use gemini-2.5-flash-image (Nano Banana) for text-to-image generation
+      // Reference: https://ai.google.dev/gemini-api/docs/image-generation
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=$apiKey',
         ),
-        headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
+        headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'contents': [
             {
@@ -442,6 +444,12 @@ class GenerativeAIService {
               ],
             },
           ],
+          'config': {
+            'response_modalities': ['IMAGE'],
+            'image_config': {
+              'aspect_ratio': '1:1',
+            }
+          }
         }),
       );
 
@@ -465,20 +473,30 @@ class GenerativeAIService {
       final parts = content?['parts'] as List? ?? [];
 
       if (parts.isEmpty) {
-        Logger.error('No image data in response');
+        Logger.error('No image parts in response');
         return null;
       }
 
-      final part = parts[0] as Map<String, dynamic>;
-      final inlineData = part['inlineData'] as Map<String, dynamic>?;
-      final bytesBase64 = inlineData?['data'] as String?;
+      // Extract the first image from response parts
+      for (final part in parts) {
+        final partMap = part as Map<String, dynamic>?;
+        if (partMap == null) continue;
 
-      if (bytesBase64 == null) {
-        Logger.error('No image data in response');
-        return null;
+        // Handle inline_data (standard response format)
+        if (partMap.containsKey('inline_data')) {
+          final inlineData = partMap['inline_data'] as Map<String, dynamic>?;
+          if (inlineData != null) {
+            final bytesBase64 = inlineData['data'] as String?;
+            if (bytesBase64 != null && bytesBase64.isNotEmpty) {
+              Logger.info('Successfully extracted base64 image data');
+              return bytesBase64;
+            }
+          }
+        }
       }
 
-      return bytesBase64;
+      Logger.error('No inline image data found in response parts');
+      return null;
     } catch (e) {
       Logger.error('Failed to generate single image: $e');
       return null;
@@ -937,47 +955,70 @@ Expand the story now.''';
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${_getNextImageKey()}',
         ),
-        headers: {
-          'x-goog-api-key': _getNextImageKey(),
-          'Content-Type': 'application/json',
-        },
+        headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
-          'instances': [
-            {'prompt': description},
+          'contents': [
+            {
+              'parts': [
+                {'text': description},
+              ],
+            },
           ],
-          'parameters': {'sampleCount': 1},
+          'config': {
+            'response_modalities': ['IMAGE'],
+            'image_config': {
+              'aspect_ratio': '1:1',
+            }
+          }
         }),
       );
 
       if (response.statusCode != 200) {
         Logger.error(
-          'Imagen API error: ${response.statusCode} - ${response.body}',
+          'Image generation API error: ${response.statusCode} - ${response.body}',
         );
         return null;
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final predictions = data['predictions'] as List? ?? [];
+      final candidates = data['candidates'] as List? ?? [];
 
-      if (predictions.isEmpty) {
-        Logger.error('No predictions in Imagen response');
+      if (candidates.isEmpty) {
+        Logger.error('No candidates in image generation response');
         return null;
       }
 
-      final prediction = predictions[0] as Map<String, dynamic>;
-      final bytesBase64 = prediction['bytesBase64Encoded'] as String?;
+      final candidate = candidates[0] as Map<String, dynamic>;
+      final content = candidate['content'] as Map<String, dynamic>?;
+      final parts = content?['parts'] as List? ?? [];
 
-      if (bytesBase64 == null) {
-        Logger.error('No image data in Imagen response');
+      if (parts.isEmpty) {
+        Logger.error('No image parts in response');
         return null;
       }
 
-      Logger.info('Image generated successfully');
-      return bytesBase64; // Return raw base64 data
+      // Extract the first image from response parts
+      for (final part in parts) {
+        final partMap = part as Map<String, dynamic>?;
+        if (partMap == null) continue;
+
+        if (partMap.containsKey('inline_data')) {
+          final inlineData = partMap['inline_data'] as Map<String, dynamic>?;
+          if (inlineData != null) {
+            final bytesBase64 = inlineData['data'] as String?;
+            if (bytesBase64 != null && bytesBase64.isNotEmpty) {
+              return bytesBase64;
+            }
+          }
+        }
+      }
+
+      Logger.error('No inline image data in response');
+      return null;
     } catch (e) {
-      Logger.error('Failed to generate image: $e');
+      Logger.error('Failed to generate story image: $e');
       return null;
     }
   }
