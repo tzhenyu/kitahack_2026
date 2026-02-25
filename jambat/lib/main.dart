@@ -47,17 +47,25 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   final useEmulator = dotenv.env['USE_FIREBASE_EMULATOR'] == 'true';
+  // Use the named database configured in firebase.json
+  const firestoreDatabaseId = 'jambatan';
+  final firestore = FirebaseFirestore.instanceFor(
+    app: Firebase.app(),
+    databaseId: firestoreDatabaseId,
+  );
   if (useEmulator) {
     String host = 'localhost';
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       host = '10.0.2.2'; // Android emulator -> host machine
     }
     Logger.info('Connecting to Firebase Emulators at $host...');
-    FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
+    firestore.useFirestoreEmulator(host, 8080);
     await FirebaseAuth.instance.useAuthEmulator(host, 9099);
     await FirebaseStorage.instance.useStorageEmulator(host, 9199);
   } else {
-    Logger.info('Using production Firebase (kitahack2026-f585e)');
+    Logger.info(
+      'Using production Firebase (kitahack2026-f585e, db: $firestoreDatabaseId)',
+    );
   }
 
   /// Required environment variables for AI content generation:
@@ -127,7 +135,9 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         // Services
-        Provider<FirestoreService>(create: (_) => FirestoreService()),
+        Provider<FirestoreService>(
+          create: (_) => FirestoreService(firestore: firestore),
+        ),
         Provider<GenerativeAIService>(
           create: (_) => GenerativeAIService(
             apiKey: apiKey,
@@ -142,22 +152,27 @@ Future<void> main() async {
 
         // Repositories
         Provider<AuthRepository>(create: (_) => FirebaseAuthRepository()),
-        Provider<ConfigRepository>(create: (_) => FirestoreConfigRepository()),
+        Provider<ConfigRepository>(
+          create: (context) => FirestoreConfigRepository(
+            firestoreService: context.read<FirestoreService>(),
+          ),
+        ),
         Provider<StoryRepository>(
           create: (context) => FirestoreStoryRepository(
             genaiService: context.read<GenerativeAIService>(),
             firestoreService: context.read<FirestoreService>(),
             storageService: context.read<StorageService>(),
-            firestore: FirebaseFirestore.instance,
+            firestore: firestore,
           ),
         ),
         Provider<VocabularyRepository>(
-          create: (_) => FirestoreVocabularyRepository(),
+          create: (_) => FirestoreVocabularyRepository(firestore: firestore),
         ),
         Provider<GameSummaryRepository>(
           create: (context) => FirestoreGameSummaryRepository(
             geminiService: context.read<GenerativeAIService>(),
             vocabularyRepository: context.read<VocabularyRepository>(),
+            firestore: firestore,
           ),
         ),
 

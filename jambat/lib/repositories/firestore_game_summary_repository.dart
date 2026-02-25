@@ -15,14 +15,16 @@ import 'vocabulary_repository.dart';
 /// 3. Calling GeminiService to generate AI analysis
 /// 4. Saving the summary back to Firestore
 class FirestoreGameSummaryRepository implements GameSummaryRepository {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseFirestore _firestore;
   final GenerativeAIService _geminiService;
   final VocabularyRepository _vocabularyRepository;
 
   FirestoreGameSummaryRepository({
     required GenerativeAIService geminiService,
     required VocabularyRepository vocabularyRepository,
-  }) : _geminiService = geminiService,
+    FirebaseFirestore? firestore,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance,
+       _geminiService = geminiService,
        _vocabularyRepository = vocabularyRepository;
 
   @override

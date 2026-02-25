@@ -4,7 +4,10 @@ import '../models/child_profile.dart';
 import 'logger_service.dart';
 
 class FirestoreService {
-  final FirebaseFirestore _db = FirebaseFirestore.instance;
+  final FirebaseFirestore _db;
+
+  FirestoreService({FirebaseFirestore? firestore})
+      : _db = firestore ?? FirebaseFirestore.instance;
 
   Future<AppConfig?> getAppConfig(String uid) async {
     try {

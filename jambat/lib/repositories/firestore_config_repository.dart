@@ -3,7 +3,10 @@ import '../services/firestore_service.dart';
 import 'config_repository.dart';
 
 class FirestoreConfigRepository implements ConfigRepository {
-  final FirestoreService _firestoreService = FirestoreService();
+  final FirestoreService _firestoreService;
+
+  FirestoreConfigRepository({required FirestoreService firestoreService})
+      : _firestoreService = firestoreService;
 
   @override
   Future<AppConfig?> getAppConfig(String uid) =>
