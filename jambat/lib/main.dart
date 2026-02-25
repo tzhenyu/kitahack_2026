@@ -61,77 +61,56 @@ Future<void> main() async {
   }
 
   /// Required environment variables for AI generation:
-  /// - GEMINI_API_KEY_1: Primary API key
-  /// - GEMINI_API_KEY_2: Second API key (optional, uses KEY_1 if not provided)
-  /// - GEMINI_API_KEY_3: Third API key (optional, uses KEY_1 if not provided)
+  /// - GEMINI_API_KEY_1 through GEMINI_API_KEY_6: API keys for load balancing (KEY_1 required)
   ///
   /// To run with environment variables:
   /// flutter run --dart-define=GEMINI_API_KEY_1=your_key1 \
   ///              --dart-define=GEMINI_API_KEY_2=your_key2 \
   ///              --dart-define=GEMINI_API_KEY_3=your_key3
 
-  // Get primary API key (GEMINI_API_KEY_1)
-  String apiKey1 = const String.fromEnvironment(
-    'GEMINI_API_KEY_1',
-    defaultValue: '',
-  );
-  if (apiKey1.isEmpty) {
-    apiKey1 =
-        dotenv.env['GEMINI_API_KEY_1'] ??
-        Platform.environment['GEMINI_API_KEY_1'] ??
-        '';
+  // Helper: Load API key from environment with fallbacks
+  String loadApiKey(String keyName) {
+    // Try dart-define first
+    String key = const String.fromEnvironment(keyName, defaultValue: '');
+    if (key.isNotEmpty) return key;
+
+    // Try .env and platform environment
+    key = dotenv.env[keyName] ?? Platform.environment[keyName] ?? '';
+    return key;
   }
 
-  // Fallback: Try old GEMINI_API_KEY name for backward compatibility
-  if (apiKey1.isEmpty) {
-    apiKey1 = const String.fromEnvironment('GEMINI_API_KEY', defaultValue: '');
-    if (apiKey1.isEmpty) {
-      apiKey1 =
-          dotenv.env['GEMINI_API_KEY'] ??
-          Platform.environment['GEMINI_API_KEY'] ??
-          'YOUR_API_KEY';
+  // Load all API keys (1-6)
+  final allApiKeys = <String>[];
+  for (int i = 1; i <= 6; i++) {
+    final key = loadApiKey('GEMINI_API_KEY_$i');
+    if (key.isNotEmpty) {
+      allApiKeys.add(key);
     }
   }
 
-  if (apiKey1 == 'YOUR_API_KEY') {
-    Logger.warning(
-      'GEMINI_API_KEY_1 not set. Set it with: flutter run --dart-define=GEMINI_API_KEY_1=your_key_here',
+  // Fallback: Try legacy GEMINI_API_KEY name for backward compatibility
+  if (allApiKeys.isEmpty) {
+    String legacyKey = const String.fromEnvironment(
+      'GEMINI_API_KEY',
+      defaultValue: '',
     );
+    if (legacyKey.isEmpty) {
+      legacyKey =
+          dotenv.env['GEMINI_API_KEY'] ??
+          Platform.environment['GEMINI_API_KEY'] ??
+          '';
+    }
+    if (legacyKey.isNotEmpty) {
+      allApiKeys.add(legacyKey);
+    }
   }
 
-  // Get secondary API keys (optional)
-  String apiKey2 = const String.fromEnvironment(
-    'GEMINI_API_KEY_2',
-    defaultValue: '',
-  );
-  if (apiKey2.isEmpty) {
-    apiKey2 =
-        dotenv.env['GEMINI_API_KEY_2'] ??
-        Platform.environment['GEMINI_API_KEY_2'] ??
-        '';
-  }
-
-  String apiKey3 = const String.fromEnvironment(
-    'GEMINI_API_KEY_3',
-    defaultValue: '',
-  );
-  if (apiKey3.isEmpty) {
-    apiKey3 =
-        dotenv.env['GEMINI_API_KEY_3'] ??
-        Platform.environment['GEMINI_API_KEY_3'] ??
-        '';
-  }
-
-  // Collect all available API keys for rotation
-  final allApiKeys = <String>[];
-  if (apiKey1.isNotEmpty && apiKey1 != 'YOUR_API_KEY') {
-    allApiKeys.add(apiKey1);
-  }
-  if (apiKey2.isNotEmpty) {
-    allApiKeys.add(apiKey2);
-  }
-  if (apiKey3.isNotEmpty) {
-    allApiKeys.add(apiKey3);
+  // Final fallback if no keys configured
+  if (allApiKeys.isEmpty) {
+    allApiKeys.add('YOUR_API_KEY');
+    Logger.warning(
+      'No API keys found. Set GEMINI_API_KEY_1 with: flutter run --dart-define=GEMINI_API_KEY_1=your_key_here',
+    );
   }
 
   // Fallback if no keys configured

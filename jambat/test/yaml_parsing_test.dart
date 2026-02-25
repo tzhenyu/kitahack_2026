@@ -10,7 +10,8 @@ void main() {
         'title': 'Ali dan Pintu Bersinar',
         'description':
             'Seorang pemuda menemukan pintu mistis yang berkilau dengan cahaya keemasan',
-        'art_style_instruction': 'Gaya buku cerita anak-anak dengan warna cerah',
+        'art_style_instruction':
+            'Gaya buku cerita anak-anak dengan warna cerah',
         'color_palette':
             'coklat hangat, biru langit, hijau hutan, oranye matahari terbenam',
         'characters': [
@@ -20,8 +21,9 @@ void main() {
                 'Anak laki-laki berusia 7 tahun dengan kulit coklat, mata coklat besar, rambut keriting pendek hitam, mengenakan kaos polo merah dan celana pendek biru',
             'personality': 'penasaran, berani, baik hati',
             'role': 'protagonist',
-            'visual_reference': 'Ekspresi ramah, mata bersinar dengan keingintahuan',
-          }
+            'visual_reference':
+                'Ekspresi ramah, mata bersinar dengan keingintahuan',
+          },
         ],
         'pages': [
           {
@@ -30,7 +32,8 @@ void main() {
                 'Ali menemukan pintu misterius yang bersinar di taman pada sore hari',
             'image_description':
                 'Seorang anak laki-laki berdiri di depan pintu kayu berornamen yang bersinar dengan cahaya keemasan di taman matahari terbenam',
-            'scene_context': 'Taman saat matahari terbenam, suasana penuh keajaiban',
+            'scene_context':
+                'Taman saat matahari terbenam, suasana penuh keajaiban',
           },
           {
             'page_number': 2,
@@ -147,7 +150,9 @@ void main() {
       expect(word['word'], equals('bersinar'));
       expect(word['difficulty_level'], equals(2));
 
-      print('✓ Embedded quotes and special characters in JSON handled correctly!');
+      print(
+        '✓ Embedded quotes and special characters in JSON handled correctly!',
+      );
     });
 
     test('Validates structured output schema fields for outline', () {
@@ -163,15 +168,16 @@ void main() {
             'personality': 'curious and kind',
             'role': 'protagonist',
             'visual_reference': 'Round face, bright eyes',
-          }
+          },
         ],
         'pages': [
           {
             'page_number': 1,
             'summary': 'Maya enters the forest for the first time.',
-            'image_description': 'A girl stands at the edge of a glowing forest.',
+            'image_description':
+                'A girl stands at the edge of a glowing forest.',
             'scene_context': 'Daytime, forest entrance, sense of wonder',
-          }
+          },
         ],
       });
 
