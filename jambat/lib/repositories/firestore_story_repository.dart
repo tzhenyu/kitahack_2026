@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/story_model.dart';
 import '../models/story_page.dart';
 import '../models/preferences.dart';
+import '../models/generation_config.dart';
 import '../services/gemini_service.dart';
 import '../services/firestore_service.dart';
 import '../services/storage_service.dart';
@@ -12,15 +13,18 @@ class FirestoreStoryRepository implements StoryRepository {
   final GenerativeAIService _genaiService;
   final StorageService _storageService;
   final FirebaseFirestore _firestore;
+  final GenerationConfig _generationConfig;
 
   FirestoreStoryRepository({
     required GenerativeAIService genaiService,
     required FirestoreService firestoreService,
     StorageService? storageService,
     FirebaseFirestore? firestore,
+    GenerationConfig? generationConfig,
   }) : _genaiService = genaiService,
        _storageService = storageService ?? StorageService(),
-       _firestore = firestore ?? FirebaseFirestore.instance;
+       _firestore = firestore ?? FirebaseFirestore.instance,
+       _generationConfig = generationConfig ?? GenerationConfig.defaultConfig;
 
   @override
   Future<StoryModel?> fetchStoryFromBuffer(
@@ -91,11 +95,22 @@ class FirestoreStoryRepository implements StoryRepository {
       Logger.info('Phase 2: Generating narrative and images in parallel...');
       final phase2StartTime = DateTime.now();
 
-      // Narrative and Images in parallel (NOT audio yet)
+      // Narrative always generates. Images only if enabled in both global config AND preferences.
+      final generateImages =
+          _generationConfig.enableImages && preferences.enableImages;
+      if (!generateImages) {
+        Logger.info(
+          'Image generation disabled (global: ${_generationConfig.enableImages}, child: ${preferences.enableImages})',
+        );
+      }
+
       final results =
           await Future.wait([
             _genaiService.generateStoryNarrative(outline, preferences),
-            _genaiService.generateStoryImagesParallel(outline),
+            if (generateImages)
+              _genaiService.generateStoryImagesParallel(outline)
+            else
+              Future<List>.value([]),
           ], eagerError: false).catchError((error) {
             Logger.error('Error during parallel generation: $error');
             return [null, []];
@@ -124,7 +139,16 @@ class FirestoreStoryRepository implements StoryRepository {
       StoryModel storyWithAudio = narrative;
       int phase2bDuration = 0;
 
-      if (preferences.enableAudio) {
+      // Audio only generates if enabled in both global config AND preferences.
+      final generateAudio =
+          _generationConfig.enableAudio && preferences.enableAudio;
+      if (!generateAudio) {
+        Logger.info(
+          'Audio generation disabled (global: ${_generationConfig.enableAudio}, child: ${preferences.enableAudio})',
+        );
+      }
+
+      if (generateAudio) {
         Logger.info('Phase 2B: Generating per-page audio with word timings...');
         final phase2bStartTime = DateTime.now();
 

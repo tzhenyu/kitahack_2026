@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart'
     show kDebugMode, kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
+import 'models/generation_config.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/firebase_auth_repository.dart';
 import 'repositories/config_repository.dart';
@@ -113,14 +114,16 @@ Future<void> main() async {
     );
   }
 
-  // Fallback if no keys configured
-  if (allApiKeys.isEmpty) {
-    allApiKeys.add('YOUR_API_KEY');
-  }
+  // Load generation configuration from environment variables
+  final generationConfig = GenerationConfig.fromEnvironment();
+  Logger.info('Generation config: $generationConfig');
 
   runApp(
     MultiProvider(
       providers: [
+        // Configuration
+        Provider<GenerationConfig>(create: (_) => generationConfig),
+
         // Services
         Provider<FirestoreService>(create: (_) => FirestoreService()),
         Provider<GenerativeAIService>(
@@ -149,6 +152,7 @@ Future<void> main() async {
             firestoreService: context.read<FirestoreService>(),
             storageService: context.read<StorageService>(),
             firestore: FirebaseFirestore.instance,
+            generationConfig: context.read<GenerationConfig>(),
           ),
         ),
         Provider<VocabularyRepository>(

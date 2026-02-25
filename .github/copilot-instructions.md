@@ -568,14 +568,20 @@ class FirestoreExampleRepository implements ExampleRepository {
 - **Recent Addition**: `WordTimingService` for audio synchronization
 
 **Key Services**:
-- `GeminiService`: **AI orchestration** (~1265 lines) using Gemini 2.5 Flash Lite + Imagen 3
-  - **YAML-Based Generation** (Phase 5): Switched from JSON structured output to YAML plain text format
+- `GeminiService`: **AI orchestration** (~1543 lines) using Gemini 2.5 Flash Lite for text/audio + Imagen 4.0 for images
+  - **Text & Narrative** (Gemini 2.5 Flash Lite): YAML-based generation with fallback patterns
     - Eliminates Unicode escaping issues with non-Latin scripts (Malay, Arabic, etc.)
     - Supports literal block scalars (`|`) for quote-safe narrative text
     - 3-phase multi-pattern YAML extraction with fallback strategies
+  - **Image Generation** (Imagen 4.0 fast): Migrated Feb 2025 to reduce quota pressure
+    - Endpoint: `imagen-4.0-fast-generate-001:predict` (was `gemini-2.5-flash:generateContent`)
+    - **Parameters**: `aspectRatio: '1:1'`, `outputPixelRatio: '512x512'`, `sampleCount: 1`
+    - **Response**: Extracts from `predictions[0].bytesBase64Encoded` (was `candidates[0].content.parts[].inline_data.data`)
+    - **Prompts**: `_buildConsistentImagePrompt()` optimized for Imagen quality/style preferences
+    - **Batch split**: Maintains 2-key round-robin (Batch 1→Key1, Batch 2→Key2)
+  - **Audio Generation** (Gemini TTS): Parallel generation with max 3 concurrent batches
+    - Exponential backoff retry logic (1s, 2s, 4s) for rate limit handling (~429 errors)
   - **Helper Methods**: `_extractYamlFromResponse()`, `_convertYamlToDart()`, `_parseYamlToMap()`
-  - **Recent Update**: Parallel audio generation with max 3 concurrent requests per batch
-  - Exponential backoff retry logic (1s, 2s, 4s) for rate limit handling (~429 errors)
   - **Dependency**: `yaml: ^3.1.0` for pure Dart YAML parsing
 - `AuthService`: Google OAuth + Firebase Auth integration
 - `StorageService`: Firebase Storage for generated images and audio files
@@ -850,6 +856,7 @@ void _loadStory() {
 | **Audio Auto-Advance** | ✅ Complete | `view_models/storybook_view_model.dart`, `screens/storybook_screen.dart` | Auto-advances to next page when audio completes. Skips pages without audio. User pause disables auto-advance; resume re-enables it. |
 | **Vocabulary Game** | ✅ **Complete** | `screens/vocabulary_game_screen.dart`, `view_models/vocabulary_game_view_model.dart`, `widgets/drop_zone_widget.dart`, `repositories/vocabulary_repository.dart` | **Fully functional drag-and-drop word assembly game**. Launches after story completion. Features: difficulty progression (30s/20s/10s timers), retry system (15s), TTS pronunciation, horizontal scrolling drop zones, auto-advance with 2s achievement screen, double-pop navigation, Firestore metrics logging. **Critical patterns**: State reset on load (_isGameComplete flag), parentUid parameter fix, addPostFrameCallback loading pattern. |
 | **Content Manager** | ✅ Complete | `repositories/firestore_story_repository.dart` | **Full AI pipeline**, buffer management, parallel processing |
+| **Image Generation** | ✅ **Feb 2025** | `services/gemini_service.dart` (_generateSingleImage, _buildConsistentImagePrompt) | **Migrated from Gemini 2.5 Flash to Imagen 4.0 fast model**. Endpoint: `imagen-4.0-fast-generate-001:predict`. Parameters: 1:1 aspect ratio, 512x512 output, sampleCount=1. Response extracts `predictions[0].bytesBase64Encoded`. Batch split preserved (Key1→Batch1, Key2→Batch2). Reduces quota pressure while maintaining quality. |
 | **Word Timing System** | ✅ **Recent** | `models/word_timing.dart`, `services/word_timing_service.dart` | **Audio synchronization** for text highlighting during playback |
 
 | **Audio Parallelization** | ✅ **Recent** | `services/gemini_service.dart` (_generateAudioWithRetry) | **Max 3 concurrent audio batches**, exponential backoff retry (1s, 2s, 4s), **graceful partial failures** (some pages can skip audio) |
