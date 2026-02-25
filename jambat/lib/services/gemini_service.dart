@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:yaml/yaml.dart';
+
 import '../models/story_model.dart';
 import '../models/story_page.dart';
 import '../models/preferences.dart';
@@ -55,75 +55,111 @@ class GenerativeAIService {
     return key;
   }
 
-  /// Convert YAML-parsed object to JSON-compatible map/list
-  dynamic _convertYamlToDart(dynamic yamlValue) {
-    if (yamlValue is YamlMap) {
-      return Map<String, dynamic>.from(
-        yamlValue.map((k, v) => MapEntry(k.toString(), _convertYamlToDart(v))),
-      );
-    } else if (yamlValue is YamlList) {
-      return yamlValue.map(_convertYamlToDart).toList();
-    }
-    return yamlValue;
-  }
+  // ─── JSON schemas for Gemini structured output ─────────────────────────────
 
-  /// Parse YAML content and convert to JSON-compatible map
-  Map<String, dynamic> _parseYamlToMap(String yamlContent) {
-    try {
-      final doc = loadYaml(yamlContent);
-      if (doc is YamlMap) {
-        return _convertYamlToDart(doc) as Map<String, dynamic>;
-      }
-      return {};
-    } catch (e) {
-      Logger.error('Failed to parse YAML: $e');
-      return {};
-    }
-  }
+  static final Map<String, dynamic> _outlineSchema = {
+    'type': 'object',
+    'required': [
+      'title',
+      'description',
+      'art_style_instruction',
+      'color_palette',
+      'characters',
+      'pages',
+    ],
+    'properties': {
+      'title': {'type': 'string'},
+      'description': {'type': 'string'},
+      'art_style_instruction': {'type': 'string'},
+      'color_palette': {'type': 'string'},
+      'characters': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'required': [
+            'name',
+            'appearance',
+            'personality',
+            'role',
+            'visual_reference',
+          ],
+          'properties': {
+            'name': {'type': 'string'},
+            'appearance': {'type': 'string'},
+            'personality': {'type': 'string'},
+            'role': {'type': 'string'},
+            'visual_reference': {'type': 'string'},
+          },
+        },
+      },
+      'pages': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'required': [
+            'page_number',
+            'summary',
+            'image_description',
+            'scene_context',
+          ],
+          'properties': {
+            'page_number': {'type': 'integer'},
+            'summary': {'type': 'string'},
+            'image_description': {'type': 'string'},
+            'scene_context': {'type': 'string'},
+          },
+        },
+      },
+    },
+  };
 
-  /// Extract YAML content from markdown code block
-  String? _extractYamlFromResponse(String response) {
-    // Try multiple patterns for code block extraction
-    // Pattern 1: Standard ```yaml...``` fence
-    var match = RegExp(
-      r'```+\s*ya?ml\s*([\s\S]*?)\s*```+',
-      caseSensitive: false,
-    ).firstMatch(response);
+  static final Map<String, dynamic> _narrativeSchema = {
+    'type': 'object',
+    'required': ['pages', 'vocabulary_words'],
+    'properties': {
+      'pages': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'required': ['page_number', 'text'],
+          'properties': {
+            'page_number': {'type': 'integer'},
+            'text': {'type': 'string'},
+          },
+        },
+      },
+      'vocabulary_words': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'required': [
+            'word',
+            'definition',
+            'example_sentence',
+            'difficulty_level',
+          ],
+          'properties': {
+            'word': {'type': 'string'},
+            'definition': {'type': 'string'},
+            'example_sentence': {'type': 'string'},
+            'difficulty_level': {'type': 'integer'},
+          },
+        },
+      },
+    },
+  };
 
-    if (match != null) {
-      var content = match.group(1)?.trim() ?? '';
-      if (content.isNotEmpty) {
-        return content;
-      }
-    }
+  static final Map<String, dynamic> _gameSummarySchema = {
+    'type': 'object',
+    'required': ['performance_stats', 'recommendations', 'narrative'],
+    'properties': {
+      'performance_stats': {'type': 'string'},
+      'recommendations': {'type': 'string'},
+      'narrative': {'type': 'string'},
+    },
+  };
 
-    // Pattern 2: Content between any backtick fences
-    match = RegExp(r'```([\s\S]*?)```').firstMatch(response);
-    if (match != null) {
-      var content = match.group(1)?.trim() ?? '';
-      // Remove 'yaml' language specifier if present
-      if (content.startsWith('yaml\n')) {
-        content = content.substring(5).trim();
-      } else if (content.startsWith('yaml')) {
-        content = content.substring(4).trim();
-      }
-      if (content.isNotEmpty) {
-        return content;
-      }
-    }
-
-    // Pattern 3: Clean response by removing fence markers if present
-    var cleaned = response
-        .replaceAll(RegExp(r'^```+\s*ya?ml?\s*', multiLine: false), '')
-        .replaceAll(RegExp(r'\s*```+\s*$'), '')
-        .trim();
-
-    if (cleaned.isNotEmpty && !cleaned.startsWith('```')) {
-      return cleaned;
-    }
-
-    return null;
-  }
+  // ─────────────────────────────────────────────────────────────────────────────
 
   /// Generate story outline with character descriptions and page structure.
   ///
@@ -154,7 +190,9 @@ class GenerativeAIService {
           'generationConfig': {
             'temperature': 0.7,
             'topP': 0.95,
-            'maxOutputTokens': 2048,
+            'maxOutputTokens': 8192,
+            'responseMimeType': 'application/json',
+            'responseSchema': _outlineSchema,
           },
         }),
       );
@@ -230,7 +268,9 @@ class GenerativeAIService {
           'generationConfig': {
             'temperature': 0.7,
             'topP': 0.95,
-            'maxOutputTokens': 3000,
+            'maxOutputTokens': 8192,
+            'responseMimeType': 'application/json',
+            'responseSchema': _narrativeSchema,
           },
         }),
       );
@@ -501,38 +541,7 @@ INSTRUCTIONS:
 
 IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency.
 
-RESPONSE FORMAT (YAML in code block):
-Use literal block scalar (|) for longer text fields:
-```yaml
-title: Story Title Here
-description: One sentence summary
-art_style_instruction: |
-  Watercolor children's book style, bright colors,
-  soft edges, whimsical characters
-color_palette: warm browns, sky blue, forest green, sunset orange
-characters:
-  - name: Character Name
-    appearance: |
-      Detailed physical description including age, skin tone,
-      hair style and color, clothing, distinctive features
-    personality: Key personality traits
-    role: protagonist
-    visual_reference: Art style notes
-pages:
-  - page_number: 1
-    summary: Brief plot summary (15-30 words)
-    image_description: |
-      Detailed scene description for illustration
-      including colors, mood, key visual elements
-    scene_context: |
-      Location, time, and mood description
-  - page_number: 2
-    summary: Page 2 summary
-    image_description: |
-      Page 2 detailed scene description
-    scene_context: |
-      Page 2 location, time, and mood
-```''';
+Generate the story outline now.''';
   }
 
   /// Build the prompt for narrative expansion
@@ -577,56 +586,29 @@ VOCABULARY EXTRACTION CRITERIA:
 - Provide definition in ${preferences.motherTongue}
 - Use example sentence from the actual story text
 
-RESPONSE FORMAT (YAML in code block):
-Use literal block scalar (|) syntax for text to safely handle quotes and special characters:
-```yaml
-pages:
-  - page_number: 1
-    text: |
-      Full narrative text for page 1 (50-100 words).
-      Can contain quotes like "dialog", dashes, and special characters.
-  - page_number: 2
-    text: |
-      Full narrative text for page 2 (50-100 words).
-vocabulary_words:
-  - word: example
-    definition: |
-      A thing used to illustrate something
-    example_sentence: |
-      This is an example sentence from the story.
-    difficulty_level: 2
-  - word: forest
-    definition: A large area with many trees
-    example_sentence: "They walked through the forest together."
-    difficulty_level: 1
-```''';
+Expand the story now.''';
   }
 
-  /// Parse outline response from Gemini (YAML format)
+  /// Parse outline response from Gemini (JSON structured output)
   StoryOutline? _parseOutlineResponse(
     String response,
     GamePreferences preferences,
   ) {
     try {
-      // Extract YAML from response
-      final yamlContent = _extractYamlFromResponse(response);
-      if (yamlContent == null || yamlContent.isEmpty) {
-        Logger.error('No YAML found in outline response');
+      // Decode JSON response directly (structured output enforces valid JSON)
+      final Map<String, dynamic> decoded;
+      try {
+        decoded = jsonDecode(response) as Map<String, dynamic>;
+      } catch (e) {
+        Logger.error('Failed to decode JSON outline response: $e');
         Logger.error(
           'Response preview: ${response.length > 150 ? response.substring(0, 150) : response}',
         );
         return null;
       }
 
-      Logger.info(
-        'Extracted YAML (${yamlContent.length} chars): ${yamlContent.length > 100 ? yamlContent.substring(0, 100) : yamlContent}...',
-      );
-
-      // Parse YAML to map
-      final decoded = _parseYamlToMap(yamlContent);
-
       if (decoded.isEmpty) {
-        Logger.error('Failed to decode YAML outline response');
+        Logger.error('Empty JSON outline response');
         return null;
       }
 
@@ -710,32 +692,27 @@ vocabulary_words:
     }
   }
 
-  /// Parse narrative response from Gemini (YAML format)
+  /// Parse narrative response from Gemini (JSON structured output)
   StoryModel? _parseNarrativeResponse(
     String response,
     StoryOutline outline,
     GamePreferences preferences,
   ) {
     try {
-      // Extract YAML from response
-      final yamlContent = _extractYamlFromResponse(response);
-      if (yamlContent == null || yamlContent.isEmpty) {
-        Logger.error('No YAML found in narrative response');
+      // Decode JSON response directly (structured output enforces valid JSON)
+      final Map<String, dynamic> decoded;
+      try {
+        decoded = jsonDecode(response) as Map<String, dynamic>;
+      } catch (e) {
+        Logger.error('Failed to decode JSON narrative response: $e');
         Logger.error(
           'Response preview: ${response.length > 150 ? response.substring(0, 150) : response}',
         );
         return null;
       }
 
-      Logger.info(
-        'Extracted YAML (${yamlContent.length} chars): ${yamlContent.length > 100 ? yamlContent.substring(0, 100) : yamlContent}...',
-      );
-
-      // Parse YAML to map
-      final decoded = _parseYamlToMap(yamlContent);
-
       if (decoded.isEmpty) {
-        Logger.error('Failed to decode YAML narrative response');
+        Logger.error('Empty JSON narrative response');
         return null;
       }
 
@@ -1411,7 +1388,7 @@ Generate the story now:
   /// - Learning recommendations (focus areas, next steps)
   /// - Narrative summary (personalized story of child's progress)
   ///
-  /// Returns YAML-parsed map with keys: 'performance_stats', 'recommendations', 'narrative'
+  /// Returns JSON-decoded map with keys: 'performance_stats', 'recommendations', 'narrative'
   Future<Map<String, dynamic>?> generateGameSummary({
     required String childName,
     required List<Map<String, dynamic>> gameMetrics,
@@ -1465,24 +1442,10 @@ Average Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
 Difficulty Progression: $difficultyProgression (from level $minDifficulty to $maxDifficulty)
 Total Practice Time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
 
-IMPORTANT: Respond ONLY with YAML format, no markdown code blocks. Include these sections:
-
-performance_stats: |
-  - Summarize the child's demonstrated performance (accuracy, word count, time investment)
-  - Highlight any improvements or patterns observed
-  - Compare difficulty levels achieved
-
-recommendations: |
-  - List 2-3 specific focus areas based on performance gaps
-  - Suggest types of words to practice next (e.g., "technical terms", "action verbs")
-  - Recommend practice frequency or difficulty adjustments
-  
-narrative: |
-  Write 2-3 sentences in $language as a warm, encouraging message celebrating the child's progress.
-  Address them by their name and reference specific improvements.
-  Keep tone age-appropriate and motivating.
-
-Response (YAML only, no code blocks):
+Generate structured feedback with three fields:
+- performance_stats: Summary of the child's performance (accuracy, word count, time investment), improvements observed, and difficulty levels achieved
+- recommendations: 2-3 specific focus areas based on performance gaps, suggested word types to practice, frequency or difficulty adjustments
+- narrative: 2-3 warm encouraging sentences in $language addressed to $childName by name, referencing specific improvements
 ''';
 
     try {
@@ -1503,6 +1466,8 @@ Response (YAML only, no code blocks):
             'temperature': 0.7,
             'topP': 0.95,
             'maxOutputTokens': 1024,
+            'responseMimeType': 'application/json',
+            'responseSchema': _gameSummarySchema,
           },
         }),
       );
@@ -1525,17 +1490,17 @@ Response (YAML only, no code blocks):
         return null;
       }
 
-      // Extract YAML from response
-      final yamlContent = _extractYamlFromResponse(text);
-      if (yamlContent == null) {
-        Logger.error('Failed to extract YAML from summary response');
+      // Decode JSON response directly (structured output enforces valid JSON)
+      final Map<String, dynamic> summaryMap;
+      try {
+        summaryMap = jsonDecode(text) as Map<String, dynamic>;
+      } catch (e) {
+        Logger.error('Failed to decode JSON summary response: $e');
         return null;
       }
 
-      // Parse YAML to map
-      final summaryMap = _parseYamlToMap(yamlContent);
       if (summaryMap.isEmpty) {
-        Logger.error('Failed to parse summary YAML');
+        Logger.error('Empty JSON summary response');
         return null;
       }
 
