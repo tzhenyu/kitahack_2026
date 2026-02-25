@@ -188,7 +188,7 @@ class GenerativeAIService {
   ///
   /// This creates a template for story consistency before narrative expansion.
   /// The outline includes character details that will be used across all images.
-  /// 
+  ///
   /// Uses remote config for model selection and generation parameters to allow
   /// runtime changes without redeploy.
   Future<StoryOutline?> generateStoryOutline(
