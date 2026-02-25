@@ -6,7 +6,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'
-    show kDebugMode, kIsWeb, defaultTargetPlatform, TargetPlatform;
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
 import 'repositories/auth_repository.dart';
@@ -46,7 +46,8 @@ Future<void> main() async {
   await dotenv.load(fileName: '.env');
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  if (kDebugMode) {
+  final useEmulator = dotenv.env['USE_FIREBASE_EMULATOR'] == 'true';
+  if (useEmulator) {
     String host = 'localhost';
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       host = '10.0.2.2'; // Android emulator -> host machine
@@ -55,6 +56,8 @@ Future<void> main() async {
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
     await FirebaseAuth.instance.useAuthEmulator(host, 9099);
     await FirebaseStorage.instance.useStorageEmulator(host, 9199);
+  } else {
+    Logger.info('Using production Firebase (kitahack2026-f585e)');
   }
 
   /// Required environment variables for AI content generation:
