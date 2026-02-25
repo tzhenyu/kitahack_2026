@@ -805,7 +805,7 @@ Expand the story now.''';
     try {
       // Remove duplicate keys before parsing (Gemini sometimes duplicates keys)
       final deduplicated = _deduplicateYamlKeys(yamlContent);
-      
+
       final yamlData = loadYaml(deduplicated);
       if (yamlData == null) {
         Logger.error('YAML parser returned null');
@@ -1003,11 +1003,14 @@ Expand the story now.''';
           final pageNumber = page['page_number'];
           pages.add(
             OutlinePage(
-              pageNumber: pageNumber is int 
-                ? pageNumber 
-                : (int.tryParse(pageNumber.toString()) ?? pages.length + 1),
+              pageNumber: pageNumber is int
+                  ? pageNumber
+                  : (int.tryParse(pageNumber.toString()) ?? pages.length + 1),
               summary: _normalizeToString(page['summary'], ''),
-              imageDescription: _normalizeToString(page['image_description'], ''),
+              imageDescription: _normalizeToString(
+                page['image_description'],
+                '',
+              ),
               sceneContext: _normalizeToString(page['scene_context'], ''),
             ),
           );
@@ -1099,8 +1102,8 @@ Expand the story now.''';
           pages.add(
             StoryPage(
               pageNumber: pageNumber is int
-                ? pageNumber
-                : (int.tryParse(pageNumber.toString()) ?? pages.length + 1),
+                  ? pageNumber
+                  : (int.tryParse(pageNumber.toString()) ?? pages.length + 1),
               text: _normalizeToString(page['text'], ''),
               imageUrl: null, // Will be set from generated images
               audioUrl: null, // Will be set from generated audio
@@ -1139,14 +1142,17 @@ Expand the story now.''';
             try {
               final difficultyValue = word['difficulty_level'];
               final difficultyLevel = difficultyValue is int
-                ? difficultyValue
-                : (int.tryParse(difficultyValue.toString()) ?? 2);
-              
+                  ? difficultyValue
+                  : (int.tryParse(difficultyValue.toString()) ?? 2);
+
               vocabularyWords.add(
                 VocabularyWord.create(
                   word: _normalizeToString(word['word'], ''),
                   definition: _normalizeToString(word['definition'], ''),
-                  exampleSentence: _normalizeToString(word['example_sentence'], ''),
+                  exampleSentence: _normalizeToString(
+                    word['example_sentence'],
+                    '',
+                  ),
                   difficultyLevel: difficultyLevel,
                 ),
               );
