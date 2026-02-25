@@ -126,12 +126,6 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Vocabulary Game'),
-        automaticallyImplyLeading: false,
-        backgroundColor: Colors.blue[600],
-        foregroundColor: Colors.white,
-      ),
       body: Consumer<VocabularyGameViewModel>(
         builder: (context, viewModel, _) {
           // Loading state
@@ -268,7 +262,7 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
                     correctAnswers: viewModel.correctAnswers,
                     difficultyLevel: viewModel.currentDifficulty,
                   ),
-                  const SizedBox(height: 24.0),
+                  const SizedBox(height: 8.0),
 
                   // Main game area
                   Expanded(child: _buildGameArea(viewModel, currentWord)),
@@ -321,7 +315,7 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
           wordLength: currentWord.word.length,
           hint: currentWord.definition,
         ),
-        const SizedBox(height: 32.0),
+        const SizedBox(height: 12.0),
 
         // Drop zone
         DropZoneWidget(
@@ -341,7 +335,7 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
             setState(() {});
           },
         ),
-        const SizedBox(height: 32.0),
+        const SizedBox(height: 12.0),
 
         // Submit button
         if (viewModel.droppedLetters.length == currentWord.word.length)
@@ -359,43 +353,49 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
               textStyle: const TextStyle(fontSize: 18.0),
             ),
           ),
-        const Spacer(),
+        const SizedBox(height: 8.0),
 
         // Available letters pool
-        Container(
-          padding: const EdgeInsets.all(16.0),
-          decoration: BoxDecoration(
-            color: Colors.grey[100],
-            border: Border(
-              top: BorderSide(color: Colors.grey[300]!, width: 2.0),
+        LimitedBox(
+          maxHeight: 120.0,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 8.0,
             ),
-          ),
-          child: Column(
-            children: [
-              Text(
-                'Drag letters here:',
-                style: TextStyle(
-                  fontSize: 14.0,
-                  color: Colors.grey[700],
-                  fontWeight: FontWeight.w500,
+            decoration: BoxDecoration(
+              color: Colors.grey[100],
+              border: Border(
+                top: BorderSide(color: Colors.grey[300]!, width: 2.0),
+              ),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  'Drag letters here:',
+                  style: TextStyle(
+                    fontSize: 12.0,
+                    color: Colors.grey[700],
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12.0),
-              Wrap(
-                spacing: 8.0,
-                runSpacing: 8.0,
-                alignment: WrapAlignment.center,
-                children: availableLettersNotDropped.map((letter) {
-                  return LetterBoxWidget(
-                    letter: letter,
-                    onDragCompleted: () {
-                      // Letter was successfully dropped
-                      setState(() {});
-                    },
-                  );
-                }).toList(),
-              ),
-            ],
+                const SizedBox(height: 8.0),
+                Wrap(
+                  spacing: 4.0,
+                  runSpacing: 4.0,
+                  alignment: WrapAlignment.center,
+                  children: availableLettersNotDropped.map((letter) {
+                    return LetterBoxWidget(
+                      letter: letter,
+                      onDragCompleted: () {
+                        // Letter was successfully dropped
+                        setState(() {});
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
+            ),
           ),
         ),
       ],

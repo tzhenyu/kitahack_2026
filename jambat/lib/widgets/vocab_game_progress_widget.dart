@@ -28,7 +28,7 @@ class VocabGameProgressWidget extends StatelessWidget {
       children: [
         // Top bar: Progress, Timer, Score
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -36,24 +36,26 @@ class VocabGameProgressWidget extends StatelessWidget {
               Text(
                 'Word $currentWord of $totalWords',
                 style: const TextStyle(
-                  fontSize: 16.0,
+                  fontSize: 12.0,
                   fontWeight: FontWeight.w500,
                   color: Colors.black87,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
 
               // Timer
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16.0,
-                  vertical: 8.0,
+                  horizontal: 8.0,
+                  vertical: 4.0,
                 ),
                 decoration: BoxDecoration(
                   color: isLowTime ? Colors.red[100] : Colors.blue[100],
-                  borderRadius: BorderRadius.circular(20.0),
+                  borderRadius: BorderRadius.circular(16.0),
                   border: Border.all(
                     color: isLowTime ? Colors.red[300]! : Colors.blue[300]!,
-                    width: 2.0,
+                    width: 1.5,
                   ),
                 ),
                 child: Row(
@@ -61,16 +63,18 @@ class VocabGameProgressWidget extends StatelessWidget {
                     Icon(
                       Icons.timer,
                       color: isLowTime ? Colors.red[700] : Colors.blue[700],
-                      size: 20.0,
+                      size: 14.0,
                     ),
-                    const SizedBox(width: 4.0),
+                    const SizedBox(width: 2.0),
                     Text(
                       '${seconds}s',
                       style: TextStyle(
-                        fontSize: 18.0,
+                        fontSize: 12.0,
                         fontWeight: FontWeight.bold,
                         color: isLowTime ? Colors.red[700] : Colors.blue[700],
                       ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
@@ -79,21 +83,21 @@ class VocabGameProgressWidget extends StatelessWidget {
               // Score
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12.0,
-                  vertical: 8.0,
+                  horizontal: 8.0,
+                  vertical: 4.0,
                 ),
                 decoration: BoxDecoration(
                   color: Colors.green[100],
-                  borderRadius: BorderRadius.circular(20.0),
+                  borderRadius: BorderRadius.circular(16.0),
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.star, color: Colors.green[700], size: 20.0),
-                    const SizedBox(width: 4.0),
+                    Icon(Icons.star, color: Colors.green[700], size: 14.0),
+                    const SizedBox(width: 2.0),
                     Text(
                       '$correctAnswers',
                       style: TextStyle(
-                        fontSize: 16.0,
+                        fontSize: 12.0,
                         fontWeight: FontWeight.bold,
                         color: Colors.green[700],
                       ),
