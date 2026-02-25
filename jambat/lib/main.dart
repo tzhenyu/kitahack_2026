@@ -37,6 +37,7 @@ import 'screens/vocabulary_game_screen.dart';
 import 'services/logger_service.dart';
 import 'services/gemini_service.dart';
 import 'services/firestore_service.dart';
+import 'services/remote_config_service.dart';
 import 'services/storage_service.dart';
 import 'services/text_to_speech_service.dart';
 import 'services/vocabulary_difficulty_service.dart';
@@ -45,6 +46,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await dotenv.load(fileName: '.env');
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  // Initialize Remote Config early so AI service can use it
+  final remoteConfigService = RemoteConfigService();
+  await remoteConfigService.initialize();
 
   if (kDebugMode) {
     String host = 'localhost';
@@ -125,6 +130,7 @@ Future<void> main() async {
       providers: [
         // Services
         Provider<FirestoreService>(create: (_) => FirestoreService()),
+        Provider<RemoteConfigService>(create: (_) => remoteConfigService),
         Provider<GenerativeAIService>(
           create: (_) => GenerativeAIService(
             apiKey: apiKey,
@@ -132,6 +138,7 @@ Future<void> main() async {
               if (imageApiKey1.isNotEmpty) imageApiKey1,
               if (imageApiKey2.isNotEmpty) imageApiKey2,
             ],
+            remoteConfig: remoteConfigService,
           ),
         ),
         Provider<StorageService>(create: (_) => StorageService()),

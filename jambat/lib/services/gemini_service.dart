@@ -14,19 +14,52 @@ import '../models/story_outline.dart';
 import '../models/word_timing.dart';
 import '../models/vocabulary_word.dart';
 import 'logger_service.dart';
+import 'remote_config_service.dart';
 import 'word_timing_service.dart';
 
 class GenerativeAIService {
   final String _apiKey;
   final List<String> _imageApiKeys;
+  final RemoteConfigService? _remoteConfig;
   static const String _geminiApiUrl =
       'https://generativelanguage.googleapis.com/v1beta/models';
 
-  GenerativeAIService({required String apiKey, List<String>? imageApiKeys})
-    : _apiKey = apiKey,
-      _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
-          ? imageApiKeys
-          : [apiKey];
+  GenerativeAIService({
+    required String apiKey,
+    List<String>? imageApiKeys,
+    RemoteConfigService? remoteConfig,
+  }) : _apiKey = apiKey,
+       _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
+           ? imageApiKeys
+           : [apiKey],
+       _remoteConfig = remoteConfig;
+
+  // Remote Config-backed parameter accessors with static defaults
+
+  String get _geminiTextModel =>
+      _remoteConfig?.geminiTextModel ?? 'gemini-2.5-flash-lite';
+
+  String get _imagenModel =>
+      _remoteConfig?.imagenModel ?? 'imagen-4.0-fast-generate-001';
+
+  String get _geminiTtsModel =>
+      _remoteConfig?.geminiTtsModel ?? 'gemini-2.5-flash-preview-tts';
+
+  double get _temperature => _remoteConfig?.generationTemperature ?? 0.7;
+
+  double get _topP => _remoteConfig?.generationTopP ?? 0.95;
+
+  int get _textMaxTokens => _remoteConfig?.textGenerationMaxTokens ?? 2048;
+
+  int get _narrativeMaxTokens =>
+      _remoteConfig?.narrativeGenerationMaxTokens ?? 3000;
+
+  int get _summaryMaxTokens =>
+      _remoteConfig?.summaryGenerationMaxTokens ?? 1024;
+
+  int get _audioMaxConcurrent => _remoteConfig?.audioMaxConcurrent ?? 3;
+
+  int get _audioMaxRetries => _remoteConfig?.audioMaxRetries ?? 3;
 
   /// Convert YAML-parsed object to JSON-compatible map/list
   dynamic _convertYamlToDart(dynamic yamlValue) {
@@ -113,7 +146,7 @@ class GenerativeAIService {
 
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/$_geminiTextModel:generateContent?key=$_apiKey',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -125,9 +158,9 @@ class GenerativeAIService {
             },
           ],
           'generationConfig': {
-            'temperature': 0.7,
-            'topP': 0.95,
-            'maxOutputTokens': 2048,
+            'temperature': _temperature,
+            'topP': _topP,
+            'maxOutputTokens': _textMaxTokens,
           },
         }),
       );
@@ -178,7 +211,7 @@ class GenerativeAIService {
 
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/$_geminiTextModel:generateContent?key=$_apiKey',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -190,9 +223,9 @@ class GenerativeAIService {
             },
           ],
           'generationConfig': {
-            'temperature': 0.7,
-            'topP': 0.95,
-            'maxOutputTokens': 3000,
+            'temperature': _temperature,
+            'topP': _topP,
+            'maxOutputTokens': _narrativeMaxTokens,
           },
         }),
       );
@@ -353,7 +386,7 @@ class GenerativeAIService {
     try {
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/$_imagenModel:predict',
         ),
         headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -849,7 +882,7 @@ vocabulary_words:
       final prompt = _buildStoryPrompt(preferences, contextTag);
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/$_geminiTextModel:generateContent?key=$_apiKey',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -861,9 +894,9 @@ vocabulary_words:
             },
           ],
           'generationConfig': {
-            'temperature': 0.7,
-            'topP': 0.95,
-            'maxOutputTokens': 2048,
+            'temperature': _temperature,
+            'topP': _topP,
+            'maxOutputTokens': _textMaxTokens,
           },
         }),
       );
@@ -905,7 +938,7 @@ vocabulary_words:
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/$_imagenModel:predict',
         ),
         headers: {
           'x-goog-api-key': _apiKey,
@@ -962,7 +995,7 @@ vocabulary_words:
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=$_apiKey',
+          'https://generativelanguage.googleapis.com/v1beta/models/$_geminiTtsModel:generateContent?key=$_apiKey',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -1059,10 +1092,10 @@ vocabulary_words:
   ) async {
     try {
       Logger.info(
-        'Generating audio for ${story.pageCount} pages (parallel, max 3 concurrent)...',
+        'Generating audio for ${story.pageCount} pages (parallel, max $_audioMaxConcurrent concurrent)...',
       );
 
-      const maxConcurrent = 3;
+      final maxConcurrent = _audioMaxConcurrent;
       final updatedPages = <StoryPage?>[];
 
       // Process pages in batches of 3 for parallel generation
@@ -1075,7 +1108,13 @@ vocabulary_words:
 
         // Process batch in parallel with Future.wait()
         final batchResults = await Future.wait(
-          batch.map((page) => _generateAudioWithRetry(page, storyId: storyId)),
+          batch.map(
+            (page) => _generateAudioWithRetry(
+              page,
+              storyId: storyId,
+              maxRetries: _audioMaxRetries,
+            ),
+          ),
         );
 
         updatedPages.addAll(batchResults);
@@ -1433,7 +1472,7 @@ Response (YAML only, no code blocks):
     try {
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/$_geminiTextModel:generateContent?key=$_apiKey',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -1445,9 +1484,9 @@ Response (YAML only, no code blocks):
             },
           ],
           'generationConfig': {
-            'temperature': 0.7,
-            'topP': 0.95,
-            'maxOutputTokens': 1024,
+            'temperature': _temperature,
+            'topP': _topP,
+            'maxOutputTokens': _summaryMaxTokens,
           },
         }),
       );

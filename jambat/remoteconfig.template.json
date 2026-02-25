@@ -1,1 +1,73 @@
-{}
+{
+  "parameters": {
+    "gemini_text_model": {
+      "defaultValue": {
+        "value": "gemini-2.5-flash-lite"
+      },
+      "description": "Gemini model used for text (outline, narrative, story) generation."
+    },
+    "imagen_model": {
+      "defaultValue": {
+        "value": "imagen-4.0-fast-generate-001"
+      },
+      "description": "Imagen model used for image generation."
+    },
+    "gemini_tts_model": {
+      "defaultValue": {
+        "value": "gemini-2.5-flash-preview-tts"
+      },
+      "description": "Gemini TTS model used for audio narration generation."
+    },
+    "generation_temperature": {
+      "defaultValue": {
+        "value": "0.7"
+      },
+      "description": "Sampling temperature for generative text requests."
+    },
+    "generation_top_p": {
+      "defaultValue": {
+        "value": "0.95"
+      },
+      "description": "Top-P nucleus sampling value for generative text requests."
+    },
+    "text_generation_max_tokens": {
+      "defaultValue": {
+        "value": "2048"
+      },
+      "description": "Max output tokens for outline and story text generation."
+    },
+    "narrative_generation_max_tokens": {
+      "defaultValue": {
+        "value": "3000"
+      },
+      "description": "Max output tokens for narrative expansion generation."
+    },
+    "summary_generation_max_tokens": {
+      "defaultValue": {
+        "value": "1024"
+      },
+      "description": "Max output tokens for game summary generation."
+    },
+    "audio_max_concurrent": {
+      "defaultValue": {
+        "value": "3"
+      },
+      "description": "Maximum number of audio pages processed concurrently."
+    },
+    "audio_max_retries": {
+      "defaultValue": {
+        "value": "3"
+      },
+      "description": "Maximum retry attempts for audio generation on rate-limit errors."
+    }
+  },
+  "version": {
+    "versionNumber": "1",
+    "updateTime": "2026-02-25T00:00:00Z",
+    "updateUser": {
+      "email": "admin"
+    },
+    "updateOrigin": "CONSOLE",
+    "updateType": "INCREMENTAL_UPDATE"
+  }
+}
