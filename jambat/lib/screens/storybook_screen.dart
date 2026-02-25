@@ -83,9 +83,7 @@ class _StorybookScreenState extends State<StorybookScreen> {
   /// Restore the device to portrait orientation.
   void _restorePortraitOrientation() {
     try {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-      ]);
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
       Logger.info('✓ Portrait orientation restored');
     } catch (e) {
       Logger.error('Failed to restore portrait orientation: $e');

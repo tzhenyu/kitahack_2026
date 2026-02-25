@@ -94,9 +94,7 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
   /// Restore the device to portrait orientation.
   void _restorePortraitOrientation() {
     try {
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-      ]);
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     } catch (e) {
       // Silently fail - orientation may not be restorable on all platforms
     }
