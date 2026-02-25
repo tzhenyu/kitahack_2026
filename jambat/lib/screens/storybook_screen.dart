@@ -112,7 +112,7 @@ class _StorybookScreenState extends State<StorybookScreen> {
                   final message = viewModel.snackbarMessage;
                   // Clear message immediately to prevent duplicate snackbars
                   viewModel.clearSnackbarMessage();
-                  
+
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(message!),
@@ -288,24 +288,41 @@ class _StoryContent extends StatelessWidget {
 
                   if (context.mounted) {
                     // Check actual vocabulary availability
-                    final hasVocab = story != null &&
+                    final hasVocab =
+                        story != null &&
                         story.outline != null &&
                         story.outline!.vocabularyWords.isNotEmpty;
 
                     // Check image availability (for diagnostics)
-                    final pageImages = story?.pages.where(
-                          (p) => p.imageUrl != null && p.imageUrl!.isNotEmpty,
-                        ).length ?? 0;
-                    
+                    final pageImages =
+                        story?.pages
+                            .where(
+                              (p) =>
+                                  p.imageUrl != null && p.imageUrl!.isNotEmpty,
+                            )
+                            .length ??
+                        0;
+
                     // Check audio availability (for diagnostics)
-                    final pageAudio = story?.pages.where(
-                          (p) => p.audioUrl != null && p.audioUrl!.isNotEmpty,
-                        ).length ?? 0;
+                    final pageAudio =
+                        story?.pages
+                            .where(
+                              (p) =>
+                                  p.audioUrl != null && p.audioUrl!.isNotEmpty,
+                            )
+                            .length ??
+                        0;
 
                     Logger.info('Story completion check:');
-                    Logger.info('  - Vocabulary: $hasVocab (${story?.outline?.vocabularyWords.length ?? 0} words)');
-                    Logger.info('  - Images: $pageImages/${story?.pages.length ?? 0} pages');
-                    Logger.info('  - Audio: $pageAudio/${story?.pages.length ?? 0} pages');
+                    Logger.info(
+                      '  - Vocabulary: $hasVocab (${story?.outline?.vocabularyWords.length ?? 0} words)',
+                    );
+                    Logger.info(
+                      '  - Images: $pageImages/${story?.pages.length ?? 0} pages',
+                    );
+                    Logger.info(
+                      '  - Audio: $pageAudio/${story?.pages.length ?? 0} pages',
+                    );
 
                     if (hasVocab) {
                       Logger.info('✓ Proceeding to vocabulary game');

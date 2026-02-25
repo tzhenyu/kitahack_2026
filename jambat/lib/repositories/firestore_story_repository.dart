@@ -90,97 +90,96 @@ class FirestoreStoryRepository implements StoryRepository {
       );
 
       // ============================================================
-      // PHASE 2: Parallel Generation - Narrative + Images (40-50s)
+      // PHASE 2: Generate Story Narrative (8-12s)
       // ============================================================
-      Logger.info('Phase 2: Generating narrative and images in parallel...');
+      Logger.info('Phase 2: Generating narrative...');
       final phase2StartTime = DateTime.now();
 
-      // Narrative always generates. Images only if enabled in both global config AND preferences.
-      final generateImages =
-          _generationConfig.enableImages && preferences.enableImages;
-      if (!generateImages) {
-        Logger.info(
-          'Image generation disabled (global: ${_generationConfig.enableImages}, child: ${preferences.enableImages})',
-        );
-      }
-
-      final results =
-          await Future.wait([
-            _genaiService.generateStoryNarrative(outline, preferences),
-            if (generateImages)
-              _genaiService.generateStoryImagesParallel(outline)
-            else
-              Future<List>.value([]),
-          ], eagerError: false).catchError((error) {
-            Logger.error('Error during parallel generation: $error');
-            return [null, []];
-          });
-
-      final narrative = results[0] as StoryModel?;
-      final imageBase64List = (results[1] as List?)?.cast<String?>() ?? [];
+      final narrative = await _genaiService.generateStoryNarrative(outline, preferences);
 
       if (narrative == null) {
         Logger.error('Narrative generation failed - story generation aborted');
-        throw Exception('Narrative generation failed. Unable to create your story. Please try again.');
+        throw Exception(
+          'Narrative generation failed. Unable to create your story. Please try again.',
+        );
       }
 
-      Logger.success('Parallel narrative and image generation completed');
+      Logger.success('Narrative generated successfully');
       final phase2Duration = DateTime.now()
           .difference(phase2StartTime)
           .inSeconds;
       Logger.info('Phase 2 took: ${phase2Duration}s');
 
       // ============================================================
-      // PHASE 2B: Generate Per-Page Audio with Word Timings (10-15s)
-      // Individual audio files for each page with synchronized word timing data
-      // OPTIONAL: Only runs if preferences.enableAudio is true
+      // PHASE 2B: Parallel Generation - Images + Audio (35-45s)
+      // Based on the narrative generated in Phase 2
+      // OPTIONAL: Controlled by enableImages and enableAudio flags
       // ============================================================
-      final storyId = narrative.id;
-      StoryModel storyWithAudio = narrative;
+      Logger.info('Phase 2B: Generating images and audio in parallel...');
+      final phase2bStartTime = DateTime.now();
       int phase2bDuration = 0;
 
-      // Audio only generates if enabled in both global config AND preferences.
+      final storyId = narrative.id;
+      StoryModel storyWithContent = narrative;
+      final List<String?> imageBase64List = [];
+
+      // Check if images/audio are enabled
+      final generateImages =
+          _generationConfig.enableImages && preferences.enableImages;
       final generateAudio =
           _generationConfig.enableAudio && preferences.enableAudio;
+
+      if (!generateImages) {
+        Logger.info(
+          'Image generation disabled (global: ${_generationConfig.enableImages}, child: ${preferences.enableImages})',
+        );
+      }
       if (!generateAudio) {
         Logger.info(
           'Audio generation disabled (global: ${_generationConfig.enableAudio}, child: ${preferences.enableAudio})',
         );
       }
 
-      if (generateAudio) {
-        Logger.info('Phase 2B: Generating per-page audio with word timings...');
-        final phase2bStartTime = DateTime.now();
+      // Run images and audio in parallel
+      final phase2bResults =
+          await Future.wait([
+            if (generateImages)
+              _genaiService.generateStoryImagesParallel(outline)
+            else
+              Future<List>.value([]),
+            if (generateAudio)
+              _genaiService.generateAudioForStory(narrative, storyId)
+            else
+              Future.value(null),
+          ], eagerError: false).catchError((error) {
+            Logger.error('Error during Phase 2B parallel generation: $error');
+            return [[], null];
+          });
 
-        // Generate individual audio files with word timings for each page
-        // Gracefully handles partial failures (some pages may not have audio)
-        final audioResult = await _genaiService.generateAudioForStory(
-          narrative,
-          storyId,
+      final phase2bImages = (phase2bResults[0] as List?)?.cast<String?>() ?? [];
+      final phase2bAudio = phase2bResults[1] as StoryModel?;
+
+      imageBase64List.addAll(phase2bImages);
+
+      // Update story if audio was generated
+      if (phase2bAudio != null && phase2bAudio.pages.isNotEmpty) {
+        storyWithContent = phase2bAudio;
+        Logger.success(
+          'Per-page audio with word timings generated (${storyWithContent.pages.length} pages)',
         );
-
-        if (audioResult == null) {
-          Logger.warning('Audio generation failed - continuing without audio');
-          storyWithAudio = narrative; // Use story without audio
-        } else if (audioResult.pages.isEmpty) {
-          Logger.warning(
-            'No pages generated during audio phase - continuing without audio',
-          );
-          storyWithAudio = narrative; // Use story without audio
-        } else {
-          storyWithAudio = audioResult;
-          Logger.success(
-            'Per-page audio with word timings generated (${storyWithAudio.pages.length} pages)',
-          );
-
-          phase2bDuration = DateTime.now()
-              .difference(phase2bStartTime)
-              .inSeconds;
-          Logger.info('Phase 2B took: ${phase2bDuration}s');
-        }
-      } else {
-        Logger.info('Phase 2B: Audio generation disabled - skipping');
+      } else if (generateAudio) {
+        Logger.warning('Audio generation failed or produced no pages - continuing without audio');
       }
+
+      // Summary of Phase 2B results
+      if (generateImages && imageBase64List.isNotEmpty) {
+        Logger.success('Images generated: ${imageBase64List.where((img) => img != null).length}/${narrative.pages.length}');
+      }
+
+      phase2bDuration = DateTime.now()
+          .difference(phase2bStartTime)
+          .inSeconds;
+      Logger.info('Phase 2B took: ${phase2bDuration}s');
 
       // ============================================================
       // PHASE 3: Upload Images and Finalize Story
@@ -191,7 +190,7 @@ class FirestoreStoryRepository implements StoryRepository {
 
       final List<StoryPage> finalPages = [];
 
-      for (int i = 0; i < storyWithAudio.pages.length; i++) {
+      for (int i = 0; i < storyWithContent.pages.length; i++) {
         String? storageUrl;
 
         if (i < imageBase64List.length && imageBase64List[i] != null) {
@@ -216,26 +215,26 @@ class FirestoreStoryRepository implements StoryRepository {
           );
         }
 
-        // Add page with Storage URL and per-page audio with word timings
-        // storyWithAudio is guaranteed to have audio for all pages or the story fails
-        final audioPage = storyWithAudio.pages[i];
+        // Add page with Storage URL, audio, and word timings
+        // storyWithContent may have audio/word timings if audio generation enabled
+        final contentPage = storyWithContent.pages[i];
 
         finalPages.add(
           StoryPage(
-            pageNumber: audioPage.pageNumber,
-            text: audioPage.text,
+            pageNumber: contentPage.pageNumber,
+            text: contentPage.text,
             imageUrl: storageUrl,
-            audioUrl: audioPage.audioUrl, // Individual audio per page
+            audioUrl: contentPage.audioUrl, // Individual audio per page
             wordTimings:
-                audioPage.wordTimings, // Word timing data for highlighting
+                contentPage.wordTimings, // Word timing data for highlighting
           ),
         );
 
         // Log word timings for debugging
-        if (audioPage.wordTimings != null &&
-            audioPage.wordTimings!.isNotEmpty) {
+        if (contentPage.wordTimings != null &&
+            contentPage.wordTimings!.isNotEmpty) {
           Logger.info(
-            'Page ${i + 1}: ${audioPage.wordTimings!.length} word timings saved to Firestore',
+            'Page ${i + 1}: ${contentPage.wordTimings!.length} word timings saved to Firestore',
           );
         }
       }

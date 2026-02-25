@@ -194,7 +194,7 @@ class StoryViewModel extends ChangeNotifier {
     } catch (e) {
       Logger.error('Exception while generating story: $e');
       final errorMsg = e.toString();
-      
+
       // Check if this is a narrative generation failure
       if (errorMsg.contains('Narrative generation failed')) {
         // Transient snackbar that auto-pops the screen
