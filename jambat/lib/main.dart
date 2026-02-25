@@ -71,7 +71,7 @@ Future<void> main() async {
   // Helper: Load API key from environment with fallbacks
   String loadApiKey(String keyName) {
     // Try dart-define first
-    String key = const String.fromEnvironment(keyName, defaultValue: '');
+    String key = String.fromEnvironment(keyName, defaultValue: '');
     if (key.isNotEmpty) return key;
 
     // Try .env and platform environment
