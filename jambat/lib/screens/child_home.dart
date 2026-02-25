@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
 import '../services/auth_service.dart';
@@ -20,6 +21,14 @@ class _ChildHomeState extends State<ChildHome> {
   String? _childName;
   List<Map<String, dynamic>> _activeSessions = [];
   List<Map<String, dynamic>> _completedSessions = [];
+
+  @override
+  void initState() {
+    super.initState();
+    // Re-lock portrait in case storybook/vocab game left landscape active
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
 
   @override
   void didChangeDependencies() {
