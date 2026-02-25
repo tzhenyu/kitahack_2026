@@ -61,6 +61,17 @@ class GenerativeAIService {
 
   int get _audioMaxRetries => _remoteConfig?.audioMaxRetries ?? 3;
 
+  String get _audioVoiceName => _remoteConfig?.ttsVoiceName ?? 'Puck';
+
+  /// Replaces `{key}` placeholders in [template] with values from [vars].
+  String _applyTemplate(String template, Map<String, String> vars) {
+    var result = template;
+    for (final entry in vars.entries) {
+      result = result.replaceAll('{${entry.key}}', entry.value);
+    }
+    return result;
+  }
+
   /// Convert YAML-parsed object to JSON-compatible map/list
   dynamic _convertYamlToDart(dynamic yamlValue) {
     if (yamlValue is YamlMap) {
@@ -437,6 +448,18 @@ class GenerativeAIService {
         .map((c) => '${c.name}: ${c.appearance}')
         .join('\n');
 
+    final template = _remoteConfig?.imagePromptTemplate ?? '';
+    if (template.isNotEmpty) {
+      return _applyTemplate(template, {
+        'art_style_instruction': outline.artStyleInstruction,
+        'characters': characterBlock,
+        'color_palette': outline.colorPalette,
+        'page_number': pageNumber.toString(),
+        'scene_description': sceneDescription,
+        'visual_seed': outline.visualSeed,
+      });
+    }
+
     return '''${outline.artStyleInstruction}
 
 MAINTAIN THESE CHARACTERS EXACTLY (same appearance in every image):
@@ -461,6 +484,19 @@ INSTRUCTIONS:
   String _buildOutlinePrompt(GamePreferences preferences, String? contextTag) {
     final themes = preferences.themes.join(', ');
     final values = preferences.values?.join(', ') ?? 'kindness and courage';
+    final contextLine = contextTag != null ? '- Context: $contextTag' : '';
+
+    final template = _remoteConfig?.outlinePromptTemplate ?? '';
+    if (template.isNotEmpty) {
+      return _applyTemplate(template, {
+        'child_name': preferences.name,
+        'language': preferences.motherTongue ?? 'English',
+        'themes': themes,
+        'values': values,
+        'difficulty': preferences.difficulty.toString(),
+        'context_line': contextLine,
+      });
+    }
 
     return '''You are a creative children's story architect. Create a story outline for ${preferences.name}.
 
@@ -470,7 +506,7 @@ REQUIREMENTS:
 - Values: $values
 - Difficulty: ${preferences.difficulty}
 - Pages: 5-8 pages
-${contextTag != null ? '- Context: $contextTag' : ''}
+$contextLine
 
 INSTRUCTIONS:
 1. Create a compelling title and description
@@ -528,6 +564,20 @@ pages:
         .map((p) => 'Page ${p.pageNumber}: ${p.summary}')
         .join('\n');
 
+    final values = preferences.values?.join(', ') ?? 'kindness';
+
+    final template = _remoteConfig?.narrativePromptTemplate ?? '';
+    if (template.isNotEmpty) {
+      return _applyTemplate(template, {
+        'story_title': outline.title,
+        'story_description': outline.description,
+        'characters': characterBlock,
+        'page_summaries': pageSummaries,
+        'language': preferences.motherTongue ?? 'English',
+        'values': values,
+      });
+    }
+
     return '''Expand this story outline into full narrative text.
 
 OUTLINE:
@@ -546,7 +596,7 @@ INSTRUCTIONS:
 3. Language: ${preferences.motherTongue}
 4. Keep age-appropriate and fun
 5. Create smooth transitions between pages
-6. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
+6. Build toward the story's lesson about $values
 7. Extract 8-12 vocabulary words from the story for learning
 
 VOCABULARY EXTRACTION CRITERIA:
@@ -1010,7 +1060,7 @@ vocabulary_words:
             'responseModalities': ['AUDIO'],
             'speechConfig': {
               'voiceConfig': {
-                'prebuiltVoiceConfig': {'voiceName': 'Puck'},
+                'prebuiltVoiceConfig': {'voiceName': _audioVoiceName},
               },
             },
           },
@@ -1292,6 +1342,21 @@ vocabulary_words:
     final themes = preferences.themes.join(', ');
     final values = preferences.values?.join(', ') ?? 'kindness and courage';
     final difficulty = preferences.difficulty;
+    final contextLine = contextTag != null ? '- Context: $contextTag' : '';
+
+    final template = _remoteConfig?.storyPromptTemplate ?? '';
+    if (template.isNotEmpty) {
+      return _applyTemplate(template, {
+        'child_name': preferences.name,
+        'language': preferences.motherTongue ?? 'English',
+        'difficulty': difficulty.toString(),
+        'themes': themes,
+        'values': values,
+        'duration_minutes': (preferences.preferredDurationMinutes ?? 15)
+            .toString(),
+        'context_line': contextLine,
+      });
+    }
 
     return '''
 You are a creative children's story writer. Generate an engaging story for a child named ${preferences.name}.
@@ -1303,7 +1368,7 @@ REQUIREMENTS:
 - Story Themes: $themes
 - Core Values to Highlight: $values
 - Story Duration: ${preferences.preferredDurationMinutes ?? 15} minutes reading time
-${contextTag != null ? '- Context: $contextTag' : ''}
+$contextLine
 
 INSTRUCTIONS:
 1. Create a 5-8 page story with text and illustrations descriptions
@@ -1436,8 +1501,22 @@ Generate the story now:
         ? 'decreasing'
         : 'stable';
 
-    final prompt =
-        '''
+    final rcTemplate = _remoteConfig?.summaryPromptTemplate ?? '';
+    final prompt = rcTemplate.isNotEmpty
+        ? _applyTemplate(rcTemplate, {
+            'child_name': childName,
+            'language': language,
+            'games_played': gameMetrics.length.toString(),
+            'total_words': totalWords.toString(),
+            'correct_words': correctWords.toString(),
+            'avg_accuracy': avgAccuracy.toStringAsFixed(1),
+            'difficulty_progression': difficultyProgression,
+            'min_difficulty': minDifficulty.toString(),
+            'max_difficulty': maxDifficulty.toString(),
+            'practice_time_minutes':
+                (totalTimeSeconds / 60).toStringAsFixed(1),
+          })
+        : '''
 Analyze this child's vocabulary learning performance and provide structured feedback.
 
 Child's Name: $childName

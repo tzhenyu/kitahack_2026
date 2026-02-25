@@ -59,6 +59,42 @@
         "value": "3"
       },
       "description": "Maximum retry attempts for audio generation on rate-limit errors."
+    },
+    "tts_voice_name": {
+      "defaultValue": {
+        "value": "Puck"
+      },
+      "description": "Prebuilt TTS voice name used by Gemini TTS for audio narration."
+    },
+    "outline_prompt_template": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "Override template for story outline generation. Supports {child_name}, {language}, {themes}, {values}, {difficulty}, {context_line} placeholders. Empty = use hardcoded default."
+    },
+    "narrative_prompt_template": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "Override template for narrative expansion. Supports {story_title}, {story_description}, {characters}, {page_summaries}, {language}, {values} placeholders. Empty = use hardcoded default."
+    },
+    "image_prompt_template": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "Override template for image generation. Supports {art_style_instruction}, {characters}, {color_palette}, {page_number}, {scene_description}, {visual_seed} placeholders. Empty = use hardcoded default."
+    },
+    "story_prompt_template": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "Override template for legacy single-pass story generation. Supports {child_name}, {language}, {difficulty}, {themes}, {values}, {duration_minutes}, {context_line} placeholders. Empty = use hardcoded default."
+    },
+    "summary_prompt_template": {
+      "defaultValue": {
+        "value": ""
+      },
+      "description": "Override template for game summary generation. Supports {child_name}, {language}, {games_played}, {total_words}, {correct_words}, {avg_accuracy}, {difficulty_progression}, {min_difficulty}, {max_difficulty}, {practice_time_minutes} placeholders. Empty = use hardcoded default."
     }
   },
   "version": {

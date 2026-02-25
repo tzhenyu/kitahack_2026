@@ -22,6 +22,15 @@ class RemoteConfigService {
       'summary_generation_max_tokens';
   static const String _audioMaxConcurrentKey = 'audio_max_concurrent';
   static const String _audioMaxRetriesKey = 'audio_max_retries';
+  static const String _ttsVoiceNameKey = 'tts_voice_name';
+
+  // Prompt template keys — empty string default means "use code default"
+  static const String _outlinePromptTemplateKey = 'outline_prompt_template';
+  static const String _narrativePromptTemplateKey =
+      'narrative_prompt_template';
+  static const String _imagePromptTemplateKey = 'image_prompt_template';
+  static const String _storyPromptTemplateKey = 'story_prompt_template';
+  static const String _summaryPromptTemplateKey = 'summary_prompt_template';
 
   // Default values matching current hardcoded constants
   static const Map<String, dynamic> _defaults = {
@@ -35,6 +44,14 @@ class RemoteConfigService {
     _summaryGenerationMaxTokensKey: 1024,
     _audioMaxConcurrentKey: 3,
     _audioMaxRetriesKey: 3,
+    _ttsVoiceNameKey: 'Puck',
+    // Prompt templates default to empty — GenerativeAIService falls back to
+    // its hardcoded templates when these are empty.
+    _outlinePromptTemplateKey: '',
+    _narrativePromptTemplateKey: '',
+    _imagePromptTemplateKey: '',
+    _storyPromptTemplateKey: '',
+    _summaryPromptTemplateKey: '',
   };
 
   RemoteConfigService({FirebaseRemoteConfig? remoteConfig})
@@ -123,4 +140,52 @@ class RemoteConfigService {
     final value = _remoteConfig.getInt(_audioMaxRetriesKey);
     return value > 0 ? value : _defaults[_audioMaxRetriesKey] as int;
   }
+
+  /// Prebuilt TTS voice name used by Gemini TTS.
+  String get ttsVoiceName =>
+      _remoteConfig.getString(_ttsVoiceNameKey).isNotEmpty
+          ? _remoteConfig.getString(_ttsVoiceNameKey)
+          : _defaults[_ttsVoiceNameKey] as String;
+
+  /// Prompt template for story outline generation.
+  ///
+  /// Supports `{child_name}`, `{language}`, `{themes}`, `{values}`,
+  /// `{difficulty}`, and `{context_line}` placeholders.
+  /// Empty string means use the hardcoded default in [GenerativeAIService].
+  String get outlinePromptTemplate =>
+      _remoteConfig.getString(_outlinePromptTemplateKey);
+
+  /// Prompt template for narrative expansion generation.
+  ///
+  /// Supports `{story_title}`, `{story_description}`, `{characters}`,
+  /// `{page_summaries}`, `{language}`, and `{values}` placeholders.
+  /// Empty string means use the hardcoded default in [GenerativeAIService].
+  String get narrativePromptTemplate =>
+      _remoteConfig.getString(_narrativePromptTemplateKey);
+
+  /// Prompt template for image generation.
+  ///
+  /// Supports `{art_style_instruction}`, `{characters}`, `{color_palette}`,
+  /// `{page_number}`, `{scene_description}`, and `{visual_seed}` placeholders.
+  /// Empty string means use the hardcoded default in [GenerativeAIService].
+  String get imagePromptTemplate =>
+      _remoteConfig.getString(_imagePromptTemplateKey);
+
+  /// Prompt template for legacy single-pass story text generation.
+  ///
+  /// Supports `{child_name}`, `{language}`, `{difficulty}`, `{themes}`,
+  /// `{values}`, `{duration_minutes}`, and `{context_line}` placeholders.
+  /// Empty string means use the hardcoded default in [GenerativeAIService].
+  String get storyPromptTemplate =>
+      _remoteConfig.getString(_storyPromptTemplateKey);
+
+  /// Prompt template for game summary generation.
+  ///
+  /// Supports `{child_name}`, `{language}`, `{games_played}`,
+  /// `{total_words}`, `{correct_words}`, `{avg_accuracy}`,
+  /// `{difficulty_progression}`, `{min_difficulty}`, `{max_difficulty}`,
+  /// and `{practice_time_minutes}` placeholders.
+  /// Empty string means use the hardcoded default in [GenerativeAIService].
+  String get summaryPromptTemplate =>
+      _remoteConfig.getString(_summaryPromptTemplateKey);
 }
