@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../view_models/storybook_view_model.dart';
 import '../widgets/story_page_widget.dart';
-import '../widgets/audio_player_widget.dart';
 import '../services/firestore_service.dart';
 import '../services/logger_service.dart';
 
@@ -49,7 +48,8 @@ class _StorybookScreenState extends State<StorybookScreen> {
         DeviceOrientation.landscapeLeft,
         DeviceOrientation.landscapeRight,
       ]);
-      Logger.info('✓ Landscape orientation locked');
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      Logger.info('✓ Landscape orientation locked + immersive UI enabled');
     } catch (e) {
       Logger.error('Failed to lock landscape orientation: $e');
     }
@@ -84,7 +84,8 @@ class _StorybookScreenState extends State<StorybookScreen> {
   void _restorePortraitOrientation() {
     try {
       SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-      Logger.info('✓ Portrait orientation restored');
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      Logger.info('✓ Portrait orientation restored + system UI restored');
     } catch (e) {
       Logger.error('Failed to restore portrait orientation: $e');
     }
@@ -102,35 +103,33 @@ class _StorybookScreenState extends State<StorybookScreen> {
         return true;
       },
       child: Scaffold(
-        appBar: AppBar(
-          title: Consumer<StoryViewModel>(
-            builder: (context, viewModel, child) {
-              return Text(
-                viewModel.currentStory?.title ?? 'Loading Story...',
-                overflow: TextOverflow.ellipsis,
-              );
-            },
-          ),
-          elevation: 0,
-          backgroundColor: Colors.deepPurple,
-          foregroundColor: Colors.white,
-          actions: [
-            // Audio player button
-            Consumer<StoryViewModel>(
-              builder: (context, viewModel, _) {
-                return InlineAudioPlayer(
-                  isAvailable:
-                      viewModel.currentPage?.audioUrl != null &&
-                      viewModel.currentPage!.audioUrl!.isNotEmpty,
-                  isPlaying: viewModel.isPlaying,
-                  onToggle: viewModel.isPlaying
-                      ? viewModel.pauseAudio
-                      : viewModel.playAudio,
-                );
-              },
-            ),
-            const SizedBox(width: 8),
-          ],
+        backgroundColor: Colors.black,
+        extendBodyBehindAppBar: true,
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+        floatingActionButton: Consumer<StoryViewModel>(
+          builder: (ctx, vm, _) {
+            final hasAudio =
+                vm.currentPage?.audioUrl != null &&
+                vm.currentPage!.audioUrl!.isNotEmpty;
+            if (!hasAudio) return const SizedBox.shrink();
+            return Material(
+              color: Colors.black45,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: vm.isPlaying ? vm.pauseAudio : vm.playAudio,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: AnimatedIcon(
+                    icon: AnimatedIcons.play_pause,
+                    progress: AlwaysStoppedAnimation(vm.isPlaying ? 1.0 : 0.0),
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+              ),
+            );
+          },
         ),
         body: Consumer<StoryViewModel>(
           builder: (context, viewModel, _) {
@@ -233,194 +232,128 @@ class _StoryContent extends StatelessWidget {
     required this.sessionId,
   });
 
+  /// Handles finish-story flow: save session, then navigate to vocab game or pop.
+  Future<void> _handleFinishStory(BuildContext context) async {
+    final story = viewModel.currentStory;
+    await viewModel.finishStory(childId);
+
+    if (!context.mounted) return;
+
+    final hasVocab =
+        story != null &&
+        story.outline != null &&
+        story.outline!.vocabularyWords.isNotEmpty;
+
+    final pageImages =
+        story?.pages
+            .where((p) => p.imageUrl != null && p.imageUrl!.isNotEmpty)
+            .length ??
+        0;
+    final pageAudio =
+        story?.pages
+            .where((p) => p.audioUrl != null && p.audioUrl!.isNotEmpty)
+            .length ??
+        0;
+
+    Logger.info('Story completion check:');
+    Logger.info(
+      '  - Vocabulary: $hasVocab (${story?.outline?.vocabularyWords.length ?? 0} words)',
+    );
+    Logger.info('  - Images: $pageImages/${story?.pages.length ?? 0} pages');
+    Logger.info('  - Audio: $pageAudio/${story?.pages.length ?? 0} pages');
+
+    if (hasVocab) {
+      Logger.info('✓ Proceeding to vocabulary game');
+      final navigator = Navigator.of(context);
+      try {
+        final firestoreService = context.read<FirestoreService>();
+        final childProfile = await firestoreService.getChildProfile(
+          parentUid,
+          childId,
+        );
+        final difficulty = childProfile?.vocabGameDifficulty ?? 2;
+        final vocabRoute =
+            '/vocabulary_game?'
+            'parentUid=$parentUid&'
+            'childId=$childId&'
+            'sessionId=$sessionId&'
+            'difficulty=$difficulty';
+        navigator.pushNamed(vocabRoute);
+        Logger.info('Navigator.pushNamed called');
+      } catch (e) {
+        Logger.error('Error during navigation: $e');
+      }
+    } else {
+      Logger.warning('No vocabulary data - vocabulary game unavailable');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Story complete! Return to home to continue.'),
+          ),
+        );
+        Navigator.pop(context);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return Stack(
       children: [
-        // Progress bar
-        Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: ReadingProgress(progress: viewModel.readingProgress),
-        ),
-        // Story content
-        Expanded(
+        // Full-screen swipeable story pages
+        Positioned.fill(
           child: PageView.builder(
             controller: pageController,
-            onPageChanged: (index) {
-              viewModel.goToPage(index);
-            },
+            onPageChanged: viewModel.goToPage,
             itemCount: viewModel.totalPages,
             itemBuilder: (context, index) => Consumer<StoryViewModel>(
-              builder: (context, vm, child) => StoryPageWidget(
+              builder: (context, vm, _) => StoryPageWidget(
                 page: viewModel.currentStory!.pages[index],
                 isActive: index == viewModel.currentPageIndex,
                 highlightedWordIndex: index == viewModel.currentPageIndex
                     ? vm.highlightedWordIndex
                     : null,
+                isLastPage: index == viewModel.totalPages - 1,
+                onFinish: () => _handleFinishStory(context),
               ),
             ),
           ),
         ),
-        // Navigation buttons
-        Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              // Previous button
-              ElevatedButton.icon(
-                onPressed: viewModel.hasPreviousPage
-                    ? () {
-                        viewModel.previousPage();
-                        pageController.previousPage(
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeInOut,
-                        );
-                      }
-                    : null,
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('Previous'),
+
+        // Semi-transparent back button (top-left)
+        Positioned(
+          top: MediaQuery.of(context).padding.top + 8,
+          left: 8,
+          child: Material(
+            color: Colors.black38,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => Navigator.maybePop(context),
+              child: const Padding(
+                padding: EdgeInsets.all(10),
+                child: Icon(
+                  Icons.arrow_back_ios_new,
+                  color: Colors.white,
+                  size: 20,
+                ),
               ),
-              // Next button
-              ElevatedButton.icon(
-                onPressed: viewModel.hasNextPage
-                    ? () {
-                        viewModel.nextPage();
-                        pageController.nextPage(
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeInOut,
-                        );
-                      }
-                    : null,
-                icon: const Icon(Icons.arrow_forward),
-                label: const Text('Next'),
-              ),
-            ],
+            ),
           ),
         ),
-        // Finish button (visible on last page)
-        if (!viewModel.hasNextPage)
-          Padding(
-            padding: const EdgeInsets.only(
-              bottom: 16.0,
-              left: 16.0,
-              right: 16.0,
-            ),
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: () async {
-                  // Capture story BEFORE finishing (finishStory resets it to null)
-                  final story = viewModel.currentStory;
 
-                  await viewModel.finishStory(childId);
-
-                  if (context.mounted) {
-                    // Check actual vocabulary availability
-                    final hasVocab =
-                        story != null &&
-                        story.outline != null &&
-                        story.outline!.vocabularyWords.isNotEmpty;
-
-                    // Check image availability (for diagnostics)
-                    final pageImages =
-                        story?.pages
-                            .where(
-                              (p) =>
-                                  p.imageUrl != null && p.imageUrl!.isNotEmpty,
-                            )
-                            .length ??
-                        0;
-
-                    // Check audio availability (for diagnostics)
-                    final pageAudio =
-                        story?.pages
-                            .where(
-                              (p) =>
-                                  p.audioUrl != null && p.audioUrl!.isNotEmpty,
-                            )
-                            .length ??
-                        0;
-
-                    Logger.info('Story completion check:');
-                    Logger.info(
-                      '  - Vocabulary: $hasVocab (${story?.outline?.vocabularyWords.length ?? 0} words)',
-                    );
-                    Logger.info(
-                      '  - Images: $pageImages/${story?.pages.length ?? 0} pages',
-                    );
-                    Logger.info(
-                      '  - Audio: $pageAudio/${story?.pages.length ?? 0} pages',
-                    );
-
-                    if (hasVocab) {
-                      Logger.info('✓ Proceeding to vocabulary game');
-
-                      // Capture Navigator BEFORE async operations to avoid context issues
-                      final navigator = Navigator.of(context);
-
-                      // Fetch child profile to get difficulty preference
-                      try {
-                        final firestoreService = context
-                            .read<FirestoreService>();
-                        Logger.info('Got FirestoreService');
-
-                        final childProfile = await firestoreService
-                            .getChildProfile(parentUid, childId);
-                        Logger.info(
-                          'Got child profile: ${childProfile != null}',
-                        );
-
-                        final difficulty =
-                            childProfile?.vocabGameDifficulty ?? 2;
-
-                        Logger.info(
-                          'Navigating to vocabulary game with difficulty: $difficulty',
-                        );
-
-                        // Construct route with query parameters
-                        final vocabRoute =
-                            '/vocabulary_game?'
-                            'parentUid=$parentUid&'
-                            'childId=$childId&'
-                            'sessionId=$sessionId&'
-                            'difficulty=$difficulty';
-
-                        // Use captured navigator instead of context
-                        navigator.pushNamed(vocabRoute);
-                        Logger.info('Navigator.pushNamed called');
-                      } catch (e) {
-                        Logger.error('Error during navigation: $e');
-                      }
-                    } else {
-                      // No vocabulary data, just go back
-                      Logger.warning(
-                        'No vocabulary data - vocabulary game unavailable',
-                      );
-                      if (context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Story complete! Return to home to continue.',
-                            ),
-                          ),
-                        );
-                        Navigator.pop(context);
-                      }
-                    }
-                  }
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.green,
-                  padding: const EdgeInsets.symmetric(vertical: 12.0),
-                ),
-                child: const Text(
-                  'Finish Story',
-                  style: TextStyle(color: Colors.white, fontSize: 16),
-                ),
-              ),
-            ),
+        // Page dot indicators (bottom-centre)
+        Positioned(
+          bottom: 12,
+          left: 0,
+          right: 0,
+          child: PageIndicator(
+            currentPage: viewModel.currentPageIndex,
+            totalPages: viewModel.totalPages,
+            activeColor: Colors.white,
+            inactiveColor: Colors.white38,
           ),
+        ),
       ],
     );
   }

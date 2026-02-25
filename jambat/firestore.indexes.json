@@ -4,17 +4,32 @@
             "collectionGroup": "buffer_sessions",
             "queryScope": "Collection",
             "fields": [
-                {"fieldPath": "ready", "order": "Ascending"},
-                {"fieldPath": "completed", "order": "Ascending"},
-                {"fieldPath": "created_at", "order": "Descending"}
+                {
+                    "fieldPath": "ready",
+                    "order": "Ascending"
+                },
+                {
+                    "fieldPath": "completed",
+                    "order": "Ascending"
+                },
+                {
+                    "fieldPath": "created_at",
+                    "order": "Descending"
+                }
             ]
         },
         {
             "collectionGroup": "buffer_sessions",
             "queryScope": "Collection",
             "fields": [
-                {"fieldPath": "completed", "order": "Ascending"},
-                {"fieldPath": "completed_at", "order": "Descending"}
+                {
+                    "fieldPath": "completed",
+                    "order": "Ascending"
+                },
+                {
+                    "fieldPath": "completed_at",
+                    "order": "Descending"
+                }
             ]
         }
     ],
