@@ -66,8 +66,8 @@ class RemoteConfigService {
       await _remoteConfig.activate();
       _lastFetchTime = DateTime.now();
       Logger.success('Remote config updated successfully');
-    } on FirebaseRemoteConfigException catch (e) {
-      Logger.warning('Failed to fetch remote config: ${e.code} - $e');
+    } on Exception catch (e) {
+      Logger.warning('Failed to fetch remote config: $e');
       // Use cached/default values
     } catch (e) {
       Logger.error('Unexpected error fetching remote config: $e');
@@ -351,7 +351,8 @@ class RemoteConfigService {
       'api_timeout_seconds': 60,
 
       // System prompts (can be customized via FB Remote Config)
-      'narrative_system_prompt': '''You are a creative children's story writer specializing in engaging narratives for ages 2-7.
+      'narrative_system_prompt':
+          '''You are a creative children's story writer specializing in engaging narratives for ages 2-7.
 
 Your task is to expand story outlines into full narrative text while maintaining character consistency.
 
@@ -375,7 +376,8 @@ AGE-APPROPRIATE CONTENT:
 - Include moments of humor and delight
 
 OUTPUT FORMAT: Respond with valid JSON only containing page narratives and extracted vocabulary words''',
-      'outline_system_prompt': '''You are a creative children's story architect specializing in culturally-relevant, educational narratives for ages 2-7.
+      'outline_system_prompt':
+          '''You are a creative children's story architect specializing in culturally-relevant, educational narratives for ages 2-7.
 
 Your task is to create a detailed story outline that serves as a template for consistent character illustrations and engaging narrative.
 
@@ -397,7 +399,8 @@ EDUCATIONAL VALUE:
 - Include emotional engagement and relatable character journeys
 
 OUTPUT FORMAT: Respond with valid JSON only (no markdown, no explanation)''',
-      'image_system_prompt': '''Generate high-quality children's book style illustrations.
+      'image_system_prompt':
+          '''Generate high-quality children's book style illustrations.
 
 CHARACTER CONSISTENCY (CRITICAL):
 - Maintain identical character appearance across all images
@@ -422,7 +425,8 @@ EDUCATIONAL & THEMATIC:
 - Include diverse representation
 - Create inspiring, emotionally positive scenes
 - Support literacy and learning''',
-      'game_summary_system_prompt': '''You are an educational AI coach providing personalized insights to parents about their child's vocabulary learning progress.
+      'game_summary_system_prompt':
+          '''You are an educational AI coach providing personalized insights to parents about their child's vocabulary learning progress.
 
 Your task is to analyze game metrics and generate actionable, encouraging feedback.
 
