@@ -446,10 +446,8 @@ class GenerativeAIService {
           ],
           'config': {
             'response_modalities': ['IMAGE'],
-            'image_config': {
-              'aspect_ratio': '1:1',
-            }
-          }
+            'image_config': {'aspect_ratio': '1:1'},
+          },
         }),
       );
 
@@ -966,12 +964,11 @@ Expand the story now.''';
               ],
             },
           ],
-          'config': {
-            'response_modalities': ['IMAGE'],
-            'image_config': {
-              'aspect_ratio': '1:1',
-            }
-          }
+          'generationConfig': {
+            'temperature': 1.0,
+            'topP': 0.95,
+            'topK': 40,
+          },
         }),
       );
 
