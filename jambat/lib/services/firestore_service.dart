@@ -161,4 +161,85 @@ class FirestoreService {
         .get();
     return snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
   }
+
+  /// Fetch active (incomplete) stories for a child
+  Future<List<Map<String, dynamic>>> fetchActiveSessions(
+    String parentUid,
+    String childId, {
+    int limit = 20,
+  }) async {
+    try {
+      Logger.info('Fetching active sessions for child: $childId');
+      final bufferRef = _db
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions');
+      final snap = await bufferRef
+          .where('ready', isEqualTo: true)
+          .where('completed', isNotEqualTo: true)
+          .orderBy('completed')
+          .orderBy('created_at', descending: true)
+          .limit(limit)
+          .get();
+      return snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+    } catch (e) {
+      Logger.error('Failed to fetch active sessions: $e');
+      return [];
+    }
+  }
+
+  /// Fetch completed stories for a child
+  Future<List<Map<String, dynamic>>> fetchCompletedSessions(
+    String parentUid,
+    String childId, {
+    int limit = 20,
+  }) async {
+    try {
+      Logger.info('Fetching completed sessions for child: $childId');
+      final bufferRef = _db
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions');
+      final snap = await bufferRef
+          .where('completed', isEqualTo: true)
+          .orderBy('completed_at', descending: true)
+          .limit(limit)
+          .get();
+      return snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+    } catch (e) {
+      Logger.error('Failed to fetch completed sessions: $e');
+      return [];
+    }
+  }
+
+  /// Mark a story as completed in Firestore
+  Future<bool> markStoryAsCompleted(
+    String parentUid,
+    String childId,
+    String storyId,
+  ) async {
+    try {
+      Logger.info('Marking story as completed: $storyId');
+      await _db
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions')
+          .doc(storyId)
+          .update({
+            'completed': true,
+            'completed_at': FieldValue.serverTimestamp(),
+          });
+      Logger.success('Story marked as completed: $storyId');
+      return true;
+    } catch (e) {
+      Logger.error('Failed to mark story as completed: $e');
+      return false;
+    }
+  }
 }

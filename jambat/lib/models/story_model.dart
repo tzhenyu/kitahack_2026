@@ -16,6 +16,8 @@ class StoryModel {
   final DateTime? generatedAt;
   final StoryOutline?
   outline; // Story structure for consistency and future regeneration
+  final bool completed; // Whether child has finished story + vocabulary game
+  final DateTime? completedAt; // Timestamp when story was completed
 
   StoryModel({
     required this.id,
@@ -29,6 +31,8 @@ class StoryModel {
     this.createdAt,
     this.generatedAt,
     this.outline,
+    this.completed = false,
+    this.completedAt,
   });
 
   factory StoryModel.fromMap(Map<String, dynamic> map, String id) {
@@ -98,6 +102,8 @@ class StoryModel {
       createdAt: _parseDateField(map['created_at']),
       generatedAt: _parseDateField(map['generated_at']),
       outline: outline,
+      completed: map['completed'] as bool? ?? false,
+      completedAt: _parseDateField(map['completed_at']),
     );
   }
 
@@ -114,6 +120,8 @@ class StoryModel {
     // Include outline so _sanitizeForFirestore can extract vocabulary_words
     // The full outline will be filtered out, but vocabulary_words will be preserved
     if (outline != null) 'outline': outline!.toMap(),
+    'completed': completed,
+    if (completedAt != null) 'completed_at': Timestamp.fromDate(completedAt!),
   };
 
   int get pageCount => pages.length;

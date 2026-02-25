@@ -429,8 +429,20 @@ class VocabularyGameViewModel extends ChangeNotifier {
       Logger.success(
         'Game finished: $correctAnswers/$totalWords correct (${accuracyPercentage.toStringAsFixed(1)}%)',
       );
+
+      // Mark parent story as completed
+      final marked = await _storyRepository.markStoryAsCompleted(
+        parentUid,
+        childId,
+        sessionId,
+      );
+      if (marked) {
+        Logger.success('Story marked as completed: $sessionId');
+      } else {
+        Logger.warning('Failed to mark story as completed: $sessionId');
+      }
     } catch (e) {
-      Logger.error('Failed to save game metrics: $e');
+      Logger.error('Failed to complete game: $e');
       // Don't throw - game is still complete
     }
   }

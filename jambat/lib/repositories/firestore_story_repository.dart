@@ -95,7 +95,10 @@ class FirestoreStoryRepository implements StoryRepository {
       Logger.info('Phase 2: Generating narrative...');
       final phase2StartTime = DateTime.now();
 
-      final narrative = await _genaiService.generateStoryNarrative(outline, preferences);
+      final narrative = await _genaiService.generateStoryNarrative(
+        outline,
+        preferences,
+      );
 
       if (narrative == null) {
         Logger.error('Narrative generation failed - story generation aborted');
@@ -168,17 +171,19 @@ class FirestoreStoryRepository implements StoryRepository {
           'Per-page audio with word timings generated (${storyWithContent.pages.length} pages)',
         );
       } else if (generateAudio) {
-        Logger.warning('Audio generation failed or produced no pages - continuing without audio');
+        Logger.warning(
+          'Audio generation failed or produced no pages - continuing without audio',
+        );
       }
 
       // Summary of Phase 2B results
       if (generateImages && imageBase64List.isNotEmpty) {
-        Logger.success('Images generated: ${imageBase64List.where((img) => img != null).length}/${narrative.pages.length}');
+        Logger.success(
+          'Images generated: ${imageBase64List.where((img) => img != null).length}/${narrative.pages.length}',
+        );
       }
 
-      phase2bDuration = DateTime.now()
-          .difference(phase2bStartTime)
-          .inSeconds;
+      phase2bDuration = DateTime.now().difference(phase2bStartTime).inSeconds;
       Logger.info('Phase 2B took: ${phase2bDuration}s');
 
       // ============================================================
@@ -806,6 +811,98 @@ class FirestoreStoryRepository implements StoryRepository {
       return [];
     } catch (e) {
       Logger.error('Failed to fetch story history: $e');
+      return [];
+    }
+  }
+
+  @override
+  Future<bool> markStoryAsCompleted(
+    String parentUid,
+    String childId,
+    String storyId,
+  ) async {
+    try {
+      Logger.info('Marking story as completed: $storyId');
+
+      await _firestore
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions')
+          .doc(storyId)
+          .update({'completed': true, 'completed_at': Timestamp.now()});
+
+      Logger.success('Story marked as completed: $storyId');
+      return true;
+    } catch (e) {
+      Logger.error('Failed to mark story as completed: $e');
+      return false;
+    }
+  }
+
+  /// Fetch active (incomplete) stories for a child
+  Future<List<Map<String, dynamic>>> listActiveSessionsForChild(
+    String parentUid,
+    String childId, {
+    int limit = 20,
+  }) async {
+    try {
+      Logger.info('Listing active sessions for child: $childId');
+
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions')
+          .where('ready', isEqualTo: true)
+          .where('completed', isNotEqualTo: true)
+          .orderBy('completed')
+          .orderBy('created_at', descending: true)
+          .limit(limit)
+          .get();
+
+      final sessions = snapshot.docs
+          .map((doc) => {'id': doc.id, ...doc.data()})
+          .toList();
+
+      Logger.info('Found ${sessions.length} active sessions');
+      return sessions;
+    } catch (e) {
+      Logger.error('Failed to list active sessions: $e');
+      return [];
+    }
+  }
+
+  /// Fetch completed stories for a child
+  Future<List<Map<String, dynamic>>> listCompletedSessionsForChild(
+    String parentUid,
+    String childId, {
+    int limit = 20,
+  }) async {
+    try {
+      Logger.info('Listing completed sessions for child: $childId');
+
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions')
+          .where('completed', isEqualTo: true)
+          .orderBy('completed_at', descending: true)
+          .limit(limit)
+          .get();
+
+      final sessions = snapshot.docs
+          .map((doc) => {'id': doc.id, ...doc.data()})
+          .toList();
+
+      Logger.info('Found ${sessions.length} completed sessions');
+      return sessions;
+    } catch (e) {
+      Logger.error('Failed to list completed sessions: $e');
       return [];
     }
   }
