@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:yaml/yaml.dart';
 
 import 'remote_config_service.dart';
 import '../models/story_model.dart';
@@ -228,8 +229,6 @@ class GenerativeAIService {
             'temperature': temperature,
             'topP': 0.95,
             'maxOutputTokens': maxTokens,
-            'responseMimeType': 'application/json',
-            'responseSchema': _outlineSchema,
           },
         }),
       );
@@ -319,8 +318,7 @@ class GenerativeAIService {
             'temperature': temperature,
             'topP': 0.95,
             'maxOutputTokens': maxTokens,
-            'responseMimeType': 'application/json',
-            'responseSchema': _narrativeSchema,
+            // NOTE: No structured output - using YAML for Unicode safety
           },
         }),
       );
@@ -585,6 +583,9 @@ REQUIREMENTS:
   }
 
   /// Build the prompt for story outline generation
+  ///
+  /// Requests YAML format to support non-ASCII scripts (Indonesian, Malay, Arabic)
+  /// without escaping issues. Uses literal block scalars (|) for text fields.
   String _buildOutlinePrompt(GamePreferences preferences, String? contextTag) {
     final themes = preferences.themes.join(', ');
     final values = preferences.values?.join(', ') ?? 'kindness and courage';
@@ -628,7 +629,27 @@ INSTRUCTIONS:
 
 IMPORTANT: Describe character appearance in extreme detail so images stay perfectly consistent across all pages.
 
-Generate the story outline now.''';
+IMPORTANT: Respond ONLY with YAML format (no markdown code blocks or fences). Use literal block scalars (|) for text fields.
+
+Generate the story outline now in this YAML format:
+
+format: yaml
+title: [story title]
+description: [one sentence]
+art_style_instruction: [style details]
+color_palette: [color names]
+characters:
+  - name: [character name]
+    appearance: [detailed physical description]
+    personality: [personality traits]
+    role: [protagonist/supporting/mentor]
+    visual_reference: [visual reference]
+pages:
+  - page_number: 1
+    summary: |\n      [simple one-sentence page summary]
+    image_description: |\n      [detailed scene description]
+    scene_context: |\n      [context about the scene]
+''';
   }
 
   /// Build the prompt for narrative expansion
@@ -691,29 +712,239 @@ VOCABULARY EXTRACTION CRITERIA:
 - Use an example sentence taken directly from the story text
 - difficulty_level: 1 (easy, short concrete words), 2 (medium), 3 (harder, longer words)
 
+OUTPUT FORMAT:
+Respond ONLY with YAML (no markdown code blocks or fences). Use literal block scalars (|) for text fields.
+
+pages:
+  - page_number: 1
+    text: |\n      [narrative text in ${preferences.motherTongue}]
+vocabulary_words:
+  - word: [word]
+    definition: [definition]
+    example_sentence: [sentence from story]
+    difficulty_level: [1-3]
+
 Expand the story now.''';
   }
 
-  /// Parse outline response from Gemini (JSON structured output)
+  /// Extract YAML content from Gemini response
+  ///
+  /// Handles multiple fence formats:
+  /// - Standard: ```yaml...```
+  /// - Generic: ```...```
+  /// - Regex fence removal
+  /// - Returns null if no YAML found (never returns fence markers)
+  /// - No fences (raw YAML)
+  /// - With or without language tag (case-insensitive)
+  String? _extractYamlFromResponse(String response) {
+    // Pattern 1: Standard ```yaml fence (case-insensitive, handles extra backticks)
+    final yamlFence = RegExp(
+      r'^```+\s*ya?ml?\s*\n?([\s\S]*?)^```+\s*$',
+      multiLine: true,
+    );
+    final yamlMatch = yamlFence.firstMatch(response);
+    if (yamlMatch != null) {
+      return yamlMatch.group(1)?.trim();
+    }
+
+    // Pattern 2: Generic ``` fence (try to clean JSON-like output)
+    final genericFence = RegExp(
+      r'^```\s*\n?([\s\S]*?)^```\s*$',
+      multiLine: true,
+    );
+    final genericMatch = genericFence.firstMatch(response);
+    if (genericMatch != null) {
+      var content = genericMatch.group(1)?.trim() ?? '';
+      // Clean JSON-style opening if fence captured JSON
+      if (content.startsWith('{')) {
+        return null; // This is JSON, not YAML
+      }
+      return content;
+    }
+
+    // Pattern 3: Clean response by removing fence markers if present
+    var cleaned = response
+        .replaceAll(RegExp(r'^```+\s*ya?ml?\s*', multiLine: false), '')
+        .replaceAll(RegExp(r'\s*```+\s*\$'), '')
+        .trim();
+
+    if (cleaned.isNotEmpty && !cleaned.startsWith('```')) {
+      return cleaned;
+    }
+
+    return null;
+  }
+
+  /// Convert YAML/dynamic types to pure Dart types
+  ///
+  /// Handles YamlMap, YamlList, and scalar values from yaml package.
+  /// Returns null-safe Map<String, dynamic> and List<dynamic>.
+  dynamic _convertYamlToDart(dynamic value) {
+    if (value is YamlMap) {
+      return Map<String, dynamic>.from(
+        value.map((k, v) => MapEntry(k.toString(), _convertYamlToDart(v))),
+      );
+    } else if (value is YamlList) {
+      return List<dynamic>.from(value.map((item) => _convertYamlToDart(item)));
+    } else if (value is List) {
+      return List<dynamic>.from(value.map((item) => _convertYamlToDart(item)));
+    } else if (value is Map) {
+      return Map<String, dynamic>.from(
+        (value as Map).cast<String, dynamic>().map(
+          (k, v) => MapEntry(k, _convertYamlToDart(v)),
+        ),
+      );
+    }
+    return value;
+  }
+
+  /// Parse YAML string to Dart Map
+  ///
+  /// Returns null if parsing fails. Converts all YAML types to Dart equivalents.
+  Map<String, dynamic>? _parseYamlToMap(String yamlContent) {
+    try {
+      // Remove duplicate keys before parsing (Gemini sometimes duplicates keys)
+      final deduplicated = _deduplicateYamlKeys(yamlContent);
+      
+      final yamlData = loadYaml(deduplicated);
+      if (yamlData == null) {
+        Logger.error('YAML parser returned null');
+        return null;
+      }
+      final converted = _convertYamlToDart(yamlData);
+      if (converted is! Map<String, dynamic>) {
+        Logger.error('YAML root must be a map, got ${converted.runtimeType}');
+        return null;
+      }
+      return converted;
+    } catch (e) {
+      Logger.error('Failed to parse YAML: $e');
+      return null;
+    }
+  }
+
+  /// Removes duplicate top-level keys from YAML by keeping only the last occurrence.
+  /// Handles multi-line values by tracking indentation.
+  String _deduplicateYamlKeys(String yamlContent) {
+    final lines = yamlContent.split('\n');
+    final keyToLines = <String, List<int>>{}; // key -> line indices
+
+    // First pass: find all occurrences of each top-level key
+    for (int i = 0; i < lines.length; i++) {
+      final line = lines[i];
+
+      // Check if this is a top-level key (no indentation, ends with colon)
+      if (line.isNotEmpty &&
+          !line.startsWith(' ') &&
+          !line.startsWith('\t') &&
+          !line.startsWith('-') &&
+          line.contains(':')) {
+        final colonIndex = line.indexOf(':');
+        final key = line.substring(0, colonIndex).trim();
+
+        if (!keyToLines.containsKey(key)) {
+          keyToLines[key] = [];
+        }
+        keyToLines[key]!.add(i);
+      }
+    }
+
+    // Find keys that appear more than once
+    final duplicateKeys = keyToLines.entries
+        .where((entry) => entry.value.length > 1)
+        .map((entry) => entry.key)
+        .toSet();
+
+    if (duplicateKeys.isEmpty) {
+      return yamlContent; // No duplicates, return as-is
+    }
+
+    // For each duplicate key, mark earlier occurrences for removal
+    final linesToRemove = <int>{};
+
+    for (final key in duplicateKeys) {
+      final occurrences = keyToLines[key]!;
+      Logger.warning(
+        'Duplicate YAML key "$key" at lines ${occurrences.map((i) => i + 1).join(", ")} - keeping last',
+      );
+
+      // Keep the last occurrence, remove all earlier ones
+      final lastOccurrence = occurrences.last;
+
+      for (final lineIndex in occurrences) {
+        if (lineIndex != lastOccurrence) {
+          // Mark this line and all indented lines below it for removal
+          linesToRemove.add(lineIndex);
+
+          // Find all lines below this that are indented (belong to this key)
+          for (int j = lineIndex + 1; j < lines.length; j++) {
+            final nextLine = lines[j];
+            if (nextLine.trim().isEmpty) {
+              continue; // Skip empty lines
+            }
+            if (nextLine.startsWith(' ') || nextLine.startsWith('\t')) {
+              // This line is indented, belongs to the current key
+              linesToRemove.add(j);
+            } else {
+              // Found a non-indented line, stop
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // Build cleaned YAML by excluding marked lines
+    final cleanedLines = <String>[];
+    for (int i = 0; i < lines.length; i++) {
+      if (!linesToRemove.contains(i)) {
+        cleanedLines.add(lines[i]);
+      }
+    }
+
+    Logger.info(
+      'Removed ${linesToRemove.length} lines to fix ${duplicateKeys.length} duplicate key(s)',
+    );
+    return cleanedLines.join('\n');
+  }
+
+  /// Convert a field value that could be String or List to String
+  ///
+  /// Gemini sometimes returns multi-line YAML fields as Lists.
+  /// This normalizes both types to String format.
+  String _normalizeToString(dynamic value, String defaultValue) {
+    if (value == null) return defaultValue;
+    if (value is String) return value;
+    if (value is List) {
+      // Join list items with newlines or spaces depending on length
+      return value.map((item) => item.toString()).join('\n');
+    }
+    return value.toString();
+  }
+
+  /// Parse outline response from Gemini (YAML format)
+  ///
+  /// Handles non-ASCII scripts (Indonesian, Malay, Arabic) via YAML literal
+  /// block scalars without JSON escaping issues.
   StoryOutline? _parseOutlineResponse(
     String response,
     GamePreferences preferences,
   ) {
     try {
-      // Decode JSON response directly (structured output enforces valid JSON)
-      final Map<String, dynamic> decoded;
-      try {
-        decoded = jsonDecode(response) as Map<String, dynamic>;
-      } catch (e) {
-        Logger.error('Failed to decode JSON outline response: $e');
+      // Extract YAML from response
+      final yamlContent = _extractYamlFromResponse(response);
+      if (yamlContent == null || yamlContent.isEmpty) {
+        Logger.error('No YAML found in outline response');
         Logger.error(
           'Response preview: ${response.length > 150 ? response.substring(0, 150) : response}',
         );
         return null;
       }
 
-      if (decoded.isEmpty) {
-        Logger.error('Empty JSON outline response');
+      // Parse YAML to map
+      final decoded = _parseYamlToMap(yamlContent);
+      if (decoded == null || decoded.isEmpty) {
+        Logger.error('Failed to parse YAML outline response');
         return null;
       }
 
@@ -730,14 +961,21 @@ Expand the story now.''';
           return null;
         }
         for (var charData in charactersData) {
-          final char = charData as Map<String, dynamic>;
+          // Type check before casting
+          if (charData is! Map<String, dynamic>) {
+            Logger.warning(
+              'Skipping invalid character entry: ${charData.runtimeType}',
+            );
+            continue;
+          }
+          final char = charData;
           characters.add(
             CharacterDescription(
-              name: char['name'] as String? ?? 'Unknown',
-              appearance: char['appearance'] as String? ?? '',
-              personality: char['personality'] as String? ?? '',
-              role: char['role'] as String? ?? 'character',
-              visualReference: char['visual_reference'] as String? ?? '',
+              name: _normalizeToString(char['name'], 'Unknown'),
+              appearance: _normalizeToString(char['appearance'], ''),
+              personality: _normalizeToString(char['personality'], ''),
+              role: _normalizeToString(char['role'], 'character'),
+              visualReference: _normalizeToString(char['visual_reference'], ''),
             ),
           );
         }
@@ -754,13 +992,23 @@ Expand the story now.''';
           return null;
         }
         for (var pageData in pagesData) {
-          final page = pageData as Map<String, dynamic>;
+          // Type check before casting
+          if (pageData is! Map<String, dynamic>) {
+            Logger.warning(
+              'Skipping invalid page entry: ${pageData.runtimeType}',
+            );
+            continue;
+          }
+          final page = pageData;
+          final pageNumber = page['page_number'];
           pages.add(
             OutlinePage(
-              pageNumber: page['page_number'] as int? ?? pages.length + 1,
-              summary: page['summary'] as String? ?? '',
-              imageDescription: page['image_description'] as String? ?? '',
-              sceneContext: page['scene_context'] as String? ?? '',
+              pageNumber: pageNumber is int 
+                ? pageNumber 
+                : (int.tryParse(pageNumber.toString()) ?? pages.length + 1),
+              summary: _normalizeToString(page['summary'], ''),
+              imageDescription: _normalizeToString(page['image_description'], ''),
+              sceneContext: _normalizeToString(page['scene_context'], ''),
             ),
           );
         }
@@ -776,15 +1024,19 @@ Expand the story now.''';
 
       return StoryOutline(
         id: 'outline_${DateTime.now().millisecondsSinceEpoch}',
-        title: decoded['title'] as String? ?? 'Untitled',
-        description: decoded['description'] as String? ?? '',
+        title: _normalizeToString(decoded['title'], 'Untitled'),
+        description: _normalizeToString(decoded['description'], ''),
         pages: pages,
         characters: characters,
         vocabularyWords: [], // Will be filled during narrative generation
-        artStyleInstruction:
-            decoded['art_style_instruction'] as String? ??
-            'children\'s book style',
-        colorPalette: decoded['color_palette'] as String? ?? 'bright colors',
+        artStyleInstruction: _normalizeToString(
+          decoded['art_style_instruction'],
+          'children\'s book style',
+        ),
+        colorPalette: _normalizeToString(
+          decoded['color_palette'],
+          'bright colors',
+        ),
         visualSeed: visualSeed,
         createdAt: DateTime.now(),
       );
@@ -804,20 +1056,20 @@ Expand the story now.''';
     GamePreferences preferences,
   ) {
     try {
-      // Decode JSON response directly (structured output enforces valid JSON)
-      final Map<String, dynamic> decoded;
-      try {
-        decoded = jsonDecode(response) as Map<String, dynamic>;
-      } catch (e) {
-        Logger.error('Failed to decode JSON narrative response: $e');
+      // Extract YAML from response (Unicode-safe, no escaping issues)
+      final yamlContent = _extractYamlFromResponse(response);
+      if (yamlContent == null || yamlContent.isEmpty) {
+        Logger.error('No YAML found in narrative response');
         Logger.error(
           'Response preview: ${response.length > 150 ? response.substring(0, 150) : response}',
         );
         return null;
       }
 
-      if (decoded.isEmpty) {
-        Logger.error('Empty JSON narrative response');
+      // Parse YAML to map
+      final decoded = _parseYamlToMap(yamlContent);
+      if (decoded == null || decoded.isEmpty) {
+        Logger.error('Failed to parse YAML narrative response');
         return null;
       }
 
@@ -835,11 +1087,21 @@ Expand the story now.''';
         Logger.info('Found ${pagesData.length} pages in narrative response');
 
         for (var pageData in pagesData) {
-          final page = pageData as Map<String, dynamic>;
+          // Type check before casting
+          if (pageData is! Map<String, dynamic>) {
+            Logger.warning(
+              'Skipping invalid page entry: ${pageData.runtimeType}',
+            );
+            continue;
+          }
+          final page = pageData;
+          final pageNumber = page['page_number'];
           pages.add(
             StoryPage(
-              pageNumber: page['page_number'] as int? ?? pages.length + 1,
-              text: page['text'] as String? ?? '',
+              pageNumber: pageNumber is int
+                ? pageNumber
+                : (int.tryParse(pageNumber.toString()) ?? pages.length + 1),
+              text: _normalizeToString(page['text'], ''),
               imageUrl: null, // Will be set from generated images
               audioUrl: null, // Will be set from generated audio
               createdAt: DateTime.now(),
@@ -866,14 +1128,26 @@ Expand the story now.''';
             'Found ${vocabularyData.length} vocabulary words in narrative response',
           );
           for (var wordData in vocabularyData) {
-            final word = wordData as Map<String, dynamic>;
+            // Type check before casting
+            if (wordData is! Map<String, dynamic>) {
+              Logger.warning(
+                'Skipping invalid vocabulary word entry: ${wordData.runtimeType}',
+              );
+              continue;
+            }
+            final word = wordData;
             try {
+              final difficultyValue = word['difficulty_level'];
+              final difficultyLevel = difficultyValue is int
+                ? difficultyValue
+                : (int.tryParse(difficultyValue.toString()) ?? 2);
+              
               vocabularyWords.add(
                 VocabularyWord.create(
-                  word: word['word'] as String? ?? '',
-                  definition: word['definition'] as String? ?? '',
-                  exampleSentence: word['example_sentence'] as String? ?? '',
-                  difficultyLevel: word['difficulty_level'] as int? ?? 2,
+                  word: _normalizeToString(word['word'], ''),
+                  definition: _normalizeToString(word['definition'], ''),
+                  exampleSentence: _normalizeToString(word['example_sentence'], ''),
+                  difficultyLevel: difficultyLevel,
                 ),
               );
             } catch (e) {
@@ -933,6 +1207,13 @@ Expand the story now.''';
     }
   }
 
+  // ============================================================================
+  // LEGACY METHODS (DEPRECATED - Not used by outline-first approach)
+  // These methods are commented out to avoid compilation errors.
+  // The app uses generateStoryOutline() + generateStoryNarrative() instead.
+  // ============================================================================
+
+  /*
   /// Generate a complete story with text and audio narration.
   ///
   /// Orchestrates the story generation pipeline:
@@ -1109,6 +1390,11 @@ Expand the story now.''';
       return null;
     }
   }
+  */
+
+  // ============================================================================
+  // AUDIO GENERATION METHODS (Used for optional audio narration)
+  // ============================================================================
 
   /// Generate audio using Gemini TTS and store to Firebase Cloud Storage
   /// Returns tuple of (audioUrl, wordTimings)
@@ -1408,6 +1694,11 @@ Expand the story now.''';
     return Uint8List.fromList([...wavHeader, ...pcmData]);
   }
 
+  // ============================================================================
+  // RESUME LEGACY METHODS (Deprecated - not used by outline-first approach)
+  // ============================================================================
+
+  /*
   /// Build the prompt for story generation
   String _buildStoryPrompt(GamePreferences preferences, String? contextTag) {
     final themes = preferences.themes.join(', ');
@@ -1517,6 +1808,11 @@ Generate the story now:
       return null;
     }
   }
+  */
+
+  // ============================================================================
+  // END LEGACY METHODS
+  // ============================================================================
 
   /// Generate AI summary of child's vocabulary game performance.
   ///
