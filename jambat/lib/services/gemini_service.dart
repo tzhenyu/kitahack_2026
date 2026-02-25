@@ -55,6 +55,21 @@ class GenerativeAIService {
     return key;
   }
 
+  /// Compute child's age in years from date of birth.
+  ///
+  /// Returns 5 if dob is null (safe default for early childhood).
+  /// Clamped to [2, 7] to match the app's target age range.
+  int _computeAge(DateTime? dob) {
+    if (dob == null) return 5;
+    final today = DateTime.now();
+    int age = today.year - dob.year;
+    if (today.month < dob.month ||
+        (today.month == dob.month && today.day < dob.day)) {
+      age--;
+    }
+    return age.clamp(2, 7);
+  }
+
   // ─── JSON schemas for Gemini structured output ─────────────────────────────
 
   static final Map<String, dynamic> _outlineSchema = {
@@ -312,8 +327,9 @@ class GenerativeAIService {
   /// Splits pages into 2 batches and processes them concurrently using
   /// different API keys for parallelization. Returns images in page order.
   Future<List<String?>> generateStoryImagesParallel(
-    StoryOutline outline,
-  ) async {
+    StoryOutline outline, {
+    int childAge = 5,
+  }) async {
     try {
       Logger.info('Preparing parallel image generation...');
 
@@ -346,6 +362,7 @@ class GenerativeAIService {
           startPageNumber: 1,
           batchName: 'Batch 1',
           outline: outline,
+          childAge: childAge,
         ),
         _generateImageBatch(
           descriptions.sublist(midpoint),
@@ -353,6 +370,7 @@ class GenerativeAIService {
           startPageNumber: midpoint + 1,
           batchName: 'Batch 2',
           outline: outline,
+          childAge: childAge,
         ),
       ]);
 
@@ -385,6 +403,7 @@ class GenerativeAIService {
     required int startPageNumber,
     required String batchName,
     required StoryOutline outline,
+    int childAge = 5,
   }) async {
     try {
       Logger.info(
@@ -400,6 +419,7 @@ class GenerativeAIService {
             descriptions[i],
             outline,
             pageNumber,
+            childAge: childAge,
           );
 
           // Rate limit image generation to prevent 429 errors
@@ -483,17 +503,30 @@ class GenerativeAIService {
     }
   }
 
-  /// Build a prompt optimized for Imagen 4.0 with character consistency.
+  /// Build a prompt optimised for Imagen 4.0 with a fixed Pixar-style anchor
+  /// and character consistency. The style prefix overrides the AI-generated
+  /// artStyleInstruction to enforce a coherent picture-book aesthetic.
   String _buildConsistentImagePrompt(
     String sceneDescription,
     StoryOutline outline,
-    int pageNumber,
-  ) {
+    int pageNumber, {
+    int childAge = 5,
+  }) {
     final characterBlock = outline.characters
         .map((c) => '${c.name}: ${c.appearance}')
         .join('\n');
 
-    return '''${outline.artStyleInstruction}
+    // Fixed Pixar-inspired style prefix — takes precedence over the
+    // AI-generated artStyleInstruction so every image looks consistent.
+    final stylePrefix =
+        'Soft 3D Pixar-inspired children\'s picture book illustration. '
+        'Rounded, cute, expressive characters with wide eyes and warm friendly '
+        'expressions. Vibrant lighting with soft natural shadows. Clean, simple, '
+        'uncluttered backgrounds. Cheerful primary and pastel colour palette. '
+        'Designed for a $childAge-year-old child\'s storybook.';
+
+    return '''$stylePrefix
+ART DIRECTION (secondary): ${outline.artStyleInstruction}
 
 CHARACTERS (maintain identical appearance):
 $characterBlock
@@ -507,11 +540,11 @@ VISUAL SEED: ${outline.visualSeed}
 
 REQUIREMENTS:
 - Render characters with EXACT same appearance as all previous scenes
-- Consistent art style and color palette throughout
-- High-quality children's book illustration style
-- Appropriate for ages 3-8
-- Clear, engaging visual narrative
-- No text or letters in image
+- Maintain Soft 3D Pixar-inspired art style consistently throughout
+- Single clear scene: one main action, maximum 2 characters visible, uncluttered background
+- Characters show clear readable emotion suited to a $childAge-year-old audience
+- Warm, friendly, inviting atmosphere — nothing scary or visually complex
+- No text, letters, numbers, or symbols anywhere in the image
 - Square format (1:1 aspect ratio)
 ''';
   }
@@ -520,27 +553,45 @@ REQUIREMENTS:
   String _buildOutlinePrompt(GamePreferences preferences, String? contextTag) {
     final themes = preferences.themes.join(', ');
     final values = preferences.values?.join(', ') ?? 'kindness and courage';
+    final age = _computeAge(preferences.dob);
 
-    return '''You are a creative children's story architect. Create a story outline for ${preferences.name}.
+    // Age-appropriate page count
+    final pageRange = age <= 3 ? '4-5' : (age <= 5 ? '5-6' : '6-8');
+
+    // Age-appropriate plot complexity guidance
+    final complexityGuide = age <= 3
+        ? 'VERY simple plot: 1 main character, 1 simple action per page, '
+              'repetitive rhythm (e.g. "First X, then Y, then Z"). No sub-plots.'
+        : age <= 5
+        ? 'Simple 3-act structure: 1-2 characters, one clear problem and '
+              'satisfying resolution. No sub-plots.'
+        : 'Simple story with 2-3 characters. Mild conflict and a clear, '
+              'positive resolution within the story.';
+
+    return '''You are a creative children's picture book architect. Create a story outline for ${preferences.name}, a $age-year-old child.
 
 REQUIREMENTS:
 - Language: ${preferences.motherTongue}
+- Child Age: $age years old (early childhood, ages 2-7)
 - Themes: $themes
 - Values: $values
 - Difficulty: ${preferences.difficulty}
-- Pages: 5-8 pages
+- Pages: $pageRange pages total
 ${contextTag != null ? '- Context: $contextTag' : ''}
 
-INSTRUCTIONS:
-1. Create a compelling title and description
-2. Define characters with EXTREMELY detailed physical descriptions for visual consistency
-3. Include protagonist, supporting characters, and optionally a mentor/sidekick
-4. Specify art style and color palette for image generation
-5. Create 5-8 page outlines with plot summaries and detailed scene descriptions
-6. Each page should advance the story with clear visual moments
-7. End with a positive moral or lesson about $values
+STORY COMPLEXITY:
+$complexityGuide
 
-IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency.
+INSTRUCTIONS:
+1. Create a simple, memorable title and a one-sentence description
+2. Define 1-2 main characters maximum with EXTREMELY detailed physical descriptions for visual consistency (age, skin tone, hair style and colour, clothing, distinctive features, expression)
+3. Art style MUST be: Soft 3D Pixar-inspired children's picture book. Rounded 3D characters with expressive wide eyes and friendly faces. Vibrant warm lighting. Clean uncluttered backgrounds. Cheerful primary and pastel palette.
+4. Choose a bright, cheerful colour palette appropriate for a $age-year-old
+5. Create $pageRange page outlines — each page has ONE clear visual moment and ONE simple story beat
+6. Each image_description must depict a SINGLE simple scene: one main action with 1-2 characters in a clear, uncrowded setting — no complex compositions
+7. End with a gentle positive lesson about $values
+
+IMPORTANT: Describe character appearance in extreme detail so images stay perfectly consistent across all pages.
 
 Generate the story outline now.''';
   }
@@ -558,7 +609,25 @@ Generate the story outline now.''';
         .map((p) => 'Page ${p.pageNumber}: ${p.summary}')
         .join('\n');
 
-    return '''Expand this story outline into full narrative text.
+    final age = _computeAge(preferences.dob);
+
+    // Age-bucketed text constraints
+    final textGuide = age <= 3
+        ? '10-20 words per page. 2-3 very short sentences. '
+              'Use ONLY simple concrete words a toddler knows (e.g. cat, run, big, red, happy). '
+              'Repetitive, rhythmic language is ideal.'
+        : age <= 5
+        ? '20-35 words per page. 4-6 short sentences. '
+              'Simple subject-verb-object structure. Basic descriptive words. '
+              'One clear idea per sentence.'
+        : '35-55 words per page. 5-8 sentences. '
+              'May include simple connectors (because, so, then, but). '
+              'Slightly richer descriptions are fine.';
+
+    // Age-bucketed vocabulary count
+    final vocabCount = age <= 3 ? '3-5' : (age <= 5 ? '4-6' : '6-9');
+
+    return '''Expand this story outline into full picture book narrative text for a $age-year-old child.
 
 OUTLINE:
 Title: ${outline.title}
@@ -571,21 +640,21 @@ PAGES TO EXPAND:
 $pageSummaries
 
 INSTRUCTIONS:
-1. Expand each page summary to 50-100 words of engaging narrative
+1. TEXT LENGTH: $textGuide
 2. Use character names and traits consistently
 3. Language: ${preferences.motherTongue}
-4. Keep age-appropriate and fun
-5. Create smooth transitions between pages
-6. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
-7. Extract 8-12 vocabulary words from the story for learning
+4. Every sentence must be short and punchy — no long compound sentences
+5. Create smooth, simple transitions between pages
+6. Build gently toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
+7. Extract $vocabCount vocabulary words from the story for learning
 
 VOCABULARY EXTRACTION CRITERIA:
-- Select meaningful nouns, verbs, or adjectives from the narrative
-- Word length: Easy (4-6 chars, level 1), Medium (7-9 chars, level 2), Hard (10+ chars, level 3)
-- Exclude common words (the, and, is, a, etc.)
-- Include diverse difficulty levels
-- Provide definition in ${preferences.motherTongue}
-- Use example sentence from the actual story text
+- Select words that appear naturally in the narrative and are slightly above everyday vocabulary for a $age-year-old
+- Prefer vivid concrete nouns and action verbs over abstract words
+- Exclude common sight words (the, and, is, a, to, go, etc.)
+- Provide a simple definition a $age-year-old can understand — no complex grammar
+- Use an example sentence taken directly from the story text
+- difficulty_level: 1 (easy, short concrete words), 2 (medium), 3 (harder, longer words)
 
 Expand the story now.''';
   }
@@ -1310,23 +1379,32 @@ Expand the story now.''';
     final values = preferences.values?.join(', ') ?? 'kindness and courage';
     final difficulty = preferences.difficulty;
 
+    final age = _computeAge(preferences.dob);
+    final pageLengthGuide = age <= 3
+        ? '10-20 words per page, 2-3 very short sentences, simple concrete words'
+        : age <= 5
+        ? '20-35 words per page, 4-6 short sentences, simple vocabulary'
+        : '35-55 words per page, 5-8 sentences';
+    final pageRange = age <= 3 ? '4-5' : (age <= 5 ? '5-6' : '6-8');
+
     return '''
-You are a creative children's story writer. Generate an engaging story for a child named ${preferences.name}.
+You are a creative children's picture book writer. Generate an engaging story for a child named ${preferences.name}.
 
 REQUIREMENTS:
 - Language: ${preferences.motherTongue}
-- Child's Age: Approximately 5-10 years old
+- Child's Age: $age years old (early childhood picture book, ages 2-7)
 - Difficulty Level: $difficulty
 - Story Themes: $themes
 - Core Values to Highlight: $values
-- Story Duration: ${preferences.preferredDurationMinutes ?? 15} minutes reading time
+- Story Duration: ${preferences.preferredDurationMinutes ?? 10} minutes reading time
 ${contextTag != null ? '- Context: $contextTag' : ''}
 
 INSTRUCTIONS:
-1. Create a 5-8 page story with text and illustrations descriptions
-2. Each page should have 50-100 words of engaging narrative
-3. Make it age-appropriate, fun, and educational
-4. End with a positive moral or lesson
+1. Create a $pageRange page story with text and illustration descriptions
+2. Each page: $pageLengthGuide
+3. Art style: Soft 3D Pixar-inspired picture book — describe simple, clear scenes with 1-2 characters
+4. Make it age-appropriate for a $age-year-old, fun, and gently educational
+5. End with a positive moral or lesson
 
 RESPONSE FORMAT (IMPORTANT - must be valid JSON):
 {
