@@ -336,13 +336,13 @@ Future<String?> _generateSingleImage(
 
 **Key Logic**:
 - Uses provided `apiKey` for this specific request
-- Calls Imagen-4.0, which is the latest image model
+- Calls gemini-2.5-flash-image, which is the latest image model
 - Expects `predictions[0].bytesBase64Encoded` in response
 - Returns raw base64 (not URL) for later storage upload
 
 **Example**:
 ```dart
-final baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict';
+final baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:predict';
 final response = await http.post(
   Uri.parse(baseUrl),
   headers: {

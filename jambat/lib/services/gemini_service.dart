@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:http/http.dart' as http;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:yaml/yaml.dart';
+
 import '../models/story_model.dart';
 import '../models/story_page.dart';
 import '../models/preferences.dart';
@@ -15,88 +15,151 @@ import '../models/word_timing.dart';
 import '../models/vocabulary_word.dart';
 import 'logger_service.dart';
 import 'word_timing_service.dart';
+import 'rate_limiter_service.dart';
 
 class GenerativeAIService {
-  final String _apiKey;
+  final List<String> _apiKeys;
   final List<String> _imageApiKeys;
+  int _currentApiKeyIndex = 0;
+  int _currentImageKeyIndex = 0;
   static const String _geminiApiUrl =
       'https://generativelanguage.googleapis.com/v1beta/models';
 
   GenerativeAIService({required String apiKey, List<String>? imageApiKeys})
-    : _apiKey = apiKey,
+    : _apiKeys = [apiKey],
       _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
           ? imageApiKeys
           : [apiKey];
 
-  /// Convert YAML-parsed object to JSON-compatible map/list
-  dynamic _convertYamlToDart(dynamic yamlValue) {
-    if (yamlValue is YamlMap) {
-      return Map<String, dynamic>.from(
-        yamlValue.map((k, v) => MapEntry(k.toString(), _convertYamlToDart(v))),
-      );
-    } else if (yamlValue is YamlList) {
-      return yamlValue.map(_convertYamlToDart).toList();
-    }
-    return yamlValue;
+  /// Constructor for multiple API keys with round-robin rotation
+  GenerativeAIService.withKeys({
+    required List<String> apiKeys,
+    List<String>? imageApiKeys,
+  }) : assert(apiKeys.isNotEmpty, 'At least one API key is required'),
+       _apiKeys = apiKeys,
+       _imageApiKeys = (imageApiKeys != null && imageApiKeys.isNotEmpty)
+           ? imageApiKeys
+           : apiKeys;
+
+  /// Get next API key for text/narrative generation (round-robin)
+  String _getNextApiKey() {
+    final key = _apiKeys[_currentApiKeyIndex];
+    _currentApiKeyIndex = (_currentApiKeyIndex + 1) % _apiKeys.length;
+    return key;
   }
 
-  /// Parse YAML content and convert to JSON-compatible map
-  Map<String, dynamic> _parseYamlToMap(String yamlContent) {
-    try {
-      final doc = loadYaml(yamlContent);
-      if (doc is YamlMap) {
-        return _convertYamlToDart(doc) as Map<String, dynamic>;
-      }
-      return {};
-    } catch (e) {
-      Logger.error('Failed to parse YAML: $e');
-      return {};
-    }
+  /// Get next image API key (round-robin)
+  String _getNextImageKey() {
+    final key = _imageApiKeys[_currentImageKeyIndex];
+    _currentImageKeyIndex = (_currentImageKeyIndex + 1) % _imageApiKeys.length;
+    return key;
   }
 
-  /// Extract YAML content from markdown code block
-  String? _extractYamlFromResponse(String response) {
-    // Try multiple patterns for code block extraction
-    // Pattern 1: Standard ```yaml...``` fence
-    var match = RegExp(
-      r'```+\s*ya?ml\s*([\s\S]*?)\s*```+',
-      caseSensitive: false,
-    ).firstMatch(response);
+  // ─── JSON schemas for Gemini structured output ─────────────────────────────
 
-    if (match != null) {
-      var content = match.group(1)?.trim() ?? '';
-      if (content.isNotEmpty) {
-        return content;
-      }
-    }
+  static final Map<String, dynamic> _outlineSchema = {
+    'type': 'object',
+    'required': [
+      'title',
+      'description',
+      'art_style_instruction',
+      'color_palette',
+      'characters',
+      'pages',
+    ],
+    'properties': {
+      'title': {'type': 'string'},
+      'description': {'type': 'string'},
+      'art_style_instruction': {'type': 'string'},
+      'color_palette': {'type': 'string'},
+      'characters': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'required': [
+            'name',
+            'appearance',
+            'personality',
+            'role',
+            'visual_reference',
+          ],
+          'properties': {
+            'name': {'type': 'string'},
+            'appearance': {'type': 'string'},
+            'personality': {'type': 'string'},
+            'role': {'type': 'string'},
+            'visual_reference': {'type': 'string'},
+          },
+        },
+      },
+      'pages': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'required': [
+            'page_number',
+            'summary',
+            'image_description',
+            'scene_context',
+          ],
+          'properties': {
+            'page_number': {'type': 'integer'},
+            'summary': {'type': 'string'},
+            'image_description': {'type': 'string'},
+            'scene_context': {'type': 'string'},
+          },
+        },
+      },
+    },
+  };
 
-    // Pattern 2: Content between any backtick fences
-    match = RegExp(r'```([\s\S]*?)```').firstMatch(response);
-    if (match != null) {
-      var content = match.group(1)?.trim() ?? '';
-      // Remove 'yaml' language specifier if present
-      if (content.startsWith('yaml\n')) {
-        content = content.substring(5).trim();
-      } else if (content.startsWith('yaml')) {
-        content = content.substring(4).trim();
-      }
-      if (content.isNotEmpty) {
-        return content;
-      }
-    }
+  static final Map<String, dynamic> _narrativeSchema = {
+    'type': 'object',
+    'required': ['pages', 'vocabulary_words'],
+    'properties': {
+      'pages': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'required': ['page_number', 'text'],
+          'properties': {
+            'page_number': {'type': 'integer'},
+            'text': {'type': 'string'},
+          },
+        },
+      },
+      'vocabulary_words': {
+        'type': 'array',
+        'items': {
+          'type': 'object',
+          'required': [
+            'word',
+            'definition',
+            'example_sentence',
+            'difficulty_level',
+          ],
+          'properties': {
+            'word': {'type': 'string'},
+            'definition': {'type': 'string'},
+            'example_sentence': {'type': 'string'},
+            'difficulty_level': {'type': 'integer'},
+          },
+        },
+      },
+    },
+  };
 
-    // Pattern 3: Clean response by removing fence markers if present
-    var cleaned = response
-        .replaceAll(RegExp(r'^```+\s*ya?ml?\s*', multiLine: false), '')
-        .replaceAll(RegExp(r'\s*```+\s*$'), '')
-        .trim();
+  static final Map<String, dynamic> _gameSummarySchema = {
+    'type': 'object',
+    'required': ['performance_stats', 'recommendations', 'narrative'],
+    'properties': {
+      'performance_stats': {'type': 'string'},
+      'recommendations': {'type': 'string'},
+      'narrative': {'type': 'string'},
+    },
+  };
 
-    if (cleaned.isNotEmpty && !cleaned.startsWith('```')) {
-      return cleaned;
-    }
-
-    return null;
-  }
+  // ─────────────────────────────────────────────────────────────────────────────
 
   /// Generate story outline with character descriptions and page structure.
   ///
@@ -113,7 +176,7 @@ class GenerativeAIService {
 
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -127,7 +190,9 @@ class GenerativeAIService {
           'generationConfig': {
             'temperature': 0.7,
             'topP': 0.95,
-            'maxOutputTokens': 2048,
+            'maxOutputTokens': 8192,
+            'responseMimeType': 'application/json',
+            'responseSchema': _outlineSchema,
           },
         }),
       );
@@ -171,6 +236,17 @@ class GenerativeAIService {
     StoryOutline outline,
     GamePreferences preferences,
   ) async {
+    // Apply rate limiting to prevent quota exceeded
+    return geminiRateLimiter.execute(
+      () => _generateStoryNarrativeInternal(outline, preferences),
+    );
+  }
+
+  /// Internal implementation of story narrative generation.
+  Future<StoryModel?> _generateStoryNarrativeInternal(
+    StoryOutline outline,
+    GamePreferences preferences,
+  ) async {
     try {
       Logger.info('Generating narrative for ${outline.title}...');
 
@@ -178,7 +254,7 @@ class GenerativeAIService {
 
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -192,7 +268,9 @@ class GenerativeAIService {
           'generationConfig': {
             'temperature': 0.7,
             'topP': 0.95,
-            'maxOutputTokens': 3000,
+            'maxOutputTokens': 8192,
+            'responseMimeType': 'application/json',
+            'responseSchema': _narrativeSchema,
           },
         }),
       );
@@ -257,7 +335,7 @@ class GenerativeAIService {
       // Split into 2 batches
       final midpoint = (descriptions.length / 2).ceil();
       Logger.info(
-        'Splitting ${descriptions.length} pages into 2 batches: Batch 1 (${midpoint} pages), Batch 2 (${descriptions.length - midpoint} pages)',
+        'Splitting ${descriptions.length} pages into 2 batches: Batch 1 ($midpoint pages), Batch 2 (${descriptions.length - midpoint} pages)',
       );
 
       // Generate batches in parallel
@@ -324,7 +402,10 @@ class GenerativeAIService {
             pageNumber,
           );
 
-          final imageData = await _generateSingleImage(prompt, apiKey);
+          // Rate limit image generation to prevent 429 errors
+          final imageData = await imageRateLimiter.execute(
+            () => _generateSingleImage(prompt, apiKey),
+          );
           results.add(imageData);
 
           if (imageData != null) {
@@ -348,9 +429,12 @@ class GenerativeAIService {
     }
   }
 
-  /// Generate a single image with consistent character descriptions.
+  /// Generate a single image using Imagen 4.0 fast model API.
+  /// Reference: https://firebase.google.com/docs/ai-logic/generate-images-imagen
   Future<String?> _generateSingleImage(String prompt, String apiKey) async {
     try {
+      Logger.info('Generating image with Imagen 4.0...');
+
       final response = await http.post(
         Uri.parse(
           'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
@@ -360,13 +444,17 @@ class GenerativeAIService {
           'instances': [
             {'prompt': prompt},
           ],
-          'parameters': {'sampleCount': 1},
+          'parameters': {
+            'sampleCount': 1,
+            'aspectRatio': '1:1',
+            'outputPixelRatio': '512x512',
+          },
         }),
       );
 
       if (response.statusCode != 200) {
         Logger.error(
-          'Imagen API error: ${response.statusCode} - ${response.body}',
+          'Imagen 4.0 API error: ${response.statusCode} - ${response.body}',
         );
         return null;
       }
@@ -382,19 +470,20 @@ class GenerativeAIService {
       final prediction = predictions[0] as Map<String, dynamic>;
       final bytesBase64 = prediction['bytesBase64Encoded'] as String?;
 
-      if (bytesBase64 == null) {
+      if (bytesBase64 == null || bytesBase64.isEmpty) {
         Logger.error('No image data in Imagen response');
         return null;
       }
 
-      return bytesBase64;
+      Logger.success('Image generated successfully with Imagen 4.0');
+      return bytesBase64; // Return raw base64 data for storage upload
     } catch (e) {
-      Logger.error('Failed to generate single image: $e');
+      Logger.error('Failed to generate image with Imagen 4.0: $e');
       return null;
     }
   }
 
-  /// Build a prompt that includes character descriptions for consistency.
+  /// Build a prompt optimized for Imagen 4.0 with character consistency.
   String _buildConsistentImagePrompt(
     String sceneDescription,
     StoryOutline outline,
@@ -406,21 +495,24 @@ class GenerativeAIService {
 
     return '''${outline.artStyleInstruction}
 
-MAINTAIN THESE CHARACTERS EXACTLY (same appearance in every image):
+CHARACTERS (maintain identical appearance):
 $characterBlock
 
 COLOR PALETTE: ${outline.colorPalette}
 
-SCENE (Page $pageNumber): $sceneDescription
+PAGE $pageNumber SCENE:
+$sceneDescription
 
 VISUAL SEED: ${outline.visualSeed}
 
-INSTRUCTIONS:
-- Keep character appearances IDENTICAL across all scenes
-- Use consistent art style and color palette
-- High quality children's illustration
-- No text in image
-- 16:9 aspect ratio
+REQUIREMENTS:
+- Render characters with EXACT same appearance as all previous scenes
+- Consistent art style and color palette throughout
+- High-quality children's book illustration style
+- Appropriate for ages 3-8
+- Clear, engaging visual narrative
+- No text or letters in image
+- Square format (1:1 aspect ratio)
 ''';
   }
 
@@ -450,36 +542,7 @@ INSTRUCTIONS:
 
 IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency.
 
-RESPONSE FORMAT (YAML in code block):
-Use literal block scalar (|) for longer text fields:
-```yaml
-title: Story Title Here
-description: One sentence summary
-art_style_instruction: |
-  Watercolor children's book style, bright colors,
-  soft edges, whimsical characters
-color_palette: warm browns, sky blue, forest green, sunset orange
-characters:
-  - name: Character Name
-    appearance: |
-      Detailed physical description including age, skin tone,
-      hair style and color, clothing, distinctive features
-    personality: Key personality traits
-    role: protagonist
-    visual_reference: Art style notes
-pages:
-  - page_number: 1
-    summary: Brief plot summary (15-30 words)
-    image_description: |
-      Detailed scene description for illustration
-      including colors, mood, key visual elements
-    scene_context: Location, time, mood
-  - page_number: 2
-    summary: Page 2 summary
-    image_description: |
-      Page 2 detailed scene description
-    scene_context: Page 2 context
-```''';
+Generate the story outline now.''';
   }
 
   /// Build the prompt for narrative expansion
@@ -524,54 +587,29 @@ VOCABULARY EXTRACTION CRITERIA:
 - Provide definition in ${preferences.motherTongue}
 - Use example sentence from the actual story text
 
-RESPONSE FORMAT (YAML in code block):
-Use literal block scalar (|) syntax for text to safely handle quotes and special characters:
-```yaml
-pages:
-  - page_number: 1
-    text: |
-      Full narrative text for page 1 (50-100 words).
-      Can contain quotes like "dialog", dashes, and special characters.
-  - page_number: 2
-    text: |
-      Full narrative text for page 2 (50-100 words).
-vocabulary_words:
-  - word: example
-    definition: A thing used to illustrate something
-    example_sentence: "This is an example sentence from the story."
-    difficulty_level: 2
-  - word: forest
-    definition: A large area with many trees
-    example_sentence: "They walked through the forest together."
-    difficulty_level: 1
-```''';
+Expand the story now.''';
   }
 
-  /// Parse outline response from Gemini (YAML format)
+  /// Parse outline response from Gemini (JSON structured output)
   StoryOutline? _parseOutlineResponse(
     String response,
     GamePreferences preferences,
   ) {
     try {
-      // Extract YAML from response
-      final yamlContent = _extractYamlFromResponse(response);
-      if (yamlContent == null || yamlContent.isEmpty) {
-        Logger.error('No YAML found in outline response');
+      // Decode JSON response directly (structured output enforces valid JSON)
+      final Map<String, dynamic> decoded;
+      try {
+        decoded = jsonDecode(response) as Map<String, dynamic>;
+      } catch (e) {
+        Logger.error('Failed to decode JSON outline response: $e');
         Logger.error(
           'Response preview: ${response.length > 150 ? response.substring(0, 150) : response}',
         );
         return null;
       }
 
-      Logger.info(
-        'Extracted YAML (${yamlContent.length} chars): ${yamlContent.length > 100 ? yamlContent.substring(0, 100) : yamlContent}...',
-      );
-
-      // Parse YAML to map
-      final decoded = _parseYamlToMap(yamlContent);
-
       if (decoded.isEmpty) {
-        Logger.error('Failed to decode YAML outline response');
+        Logger.error('Empty JSON outline response');
         return null;
       }
 
@@ -655,32 +693,27 @@ vocabulary_words:
     }
   }
 
-  /// Parse narrative response from Gemini (YAML format)
+  /// Parse narrative response from Gemini (JSON structured output)
   StoryModel? _parseNarrativeResponse(
     String response,
     StoryOutline outline,
     GamePreferences preferences,
   ) {
     try {
-      // Extract YAML from response
-      final yamlContent = _extractYamlFromResponse(response);
-      if (yamlContent == null || yamlContent.isEmpty) {
-        Logger.error('No YAML found in narrative response');
+      // Decode JSON response directly (structured output enforces valid JSON)
+      final Map<String, dynamic> decoded;
+      try {
+        decoded = jsonDecode(response) as Map<String, dynamic>;
+      } catch (e) {
+        Logger.error('Failed to decode JSON narrative response: $e');
         Logger.error(
           'Response preview: ${response.length > 150 ? response.substring(0, 150) : response}',
         );
         return null;
       }
 
-      Logger.info(
-        'Extracted YAML (${yamlContent.length} chars): ${yamlContent.length > 100 ? yamlContent.substring(0, 100) : yamlContent}...',
-      );
-
-      // Parse YAML to map
-      final decoded = _parseYamlToMap(yamlContent);
-
       if (decoded.isEmpty) {
-        Logger.error('Failed to decode YAML narrative response');
+        Logger.error('Empty JSON narrative response');
         return null;
       }
 
@@ -849,7 +882,7 @@ vocabulary_words:
       final prompt = _buildStoryPrompt(preferences, contextTag);
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -905,47 +938,70 @@ vocabulary_words:
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${_getNextImageKey()}',
         ),
-        headers: {
-          'x-goog-api-key': _apiKey,
-          'Content-Type': 'application/json',
-        },
+        headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
-          'instances': [
-            {'prompt': description},
+          'contents': [
+            {
+              'parts': [
+                {'text': description},
+              ],
+            },
           ],
-          'parameters': {'sampleCount': 1},
+          'generationConfig': {
+            'temperature': 1.0,
+            'topP': 0.95,
+            'topK': 40,
+            'maxOutputTokens': 2048,
+          },
         }),
       );
 
       if (response.statusCode != 200) {
         Logger.error(
-          'Imagen API error: ${response.statusCode} - ${response.body}',
+          'Image generation API error: ${response.statusCode} - ${response.body}',
         );
         return null;
       }
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final predictions = data['predictions'] as List? ?? [];
+      final candidates = data['candidates'] as List? ?? [];
 
-      if (predictions.isEmpty) {
-        Logger.error('No predictions in Imagen response');
+      if (candidates.isEmpty) {
+        Logger.error('No candidates in image generation response');
         return null;
       }
 
-      final prediction = predictions[0] as Map<String, dynamic>;
-      final bytesBase64 = prediction['bytesBase64Encoded'] as String?;
+      final candidate = candidates[0] as Map<String, dynamic>;
+      final content = candidate['content'] as Map<String, dynamic>?;
+      final parts = content?['parts'] as List? ?? [];
 
-      if (bytesBase64 == null) {
-        Logger.error('No image data in Imagen response');
+      if (parts.isEmpty) {
+        Logger.error('No image parts in response');
         return null;
       }
 
-      Logger.info('Image generated successfully');
-      return bytesBase64; // Return raw base64 data
+      // Extract the first image from response parts
+      for (final part in parts) {
+        final partMap = part as Map<String, dynamic>?;
+        if (partMap == null) continue;
+
+        if (partMap.containsKey('inline_data')) {
+          final inlineData = partMap['inline_data'] as Map<String, dynamic>?;
+          if (inlineData != null) {
+            final bytesBase64 = inlineData['data'] as String?;
+            if (bytesBase64 != null && bytesBase64.isNotEmpty) {
+              return bytesBase64;
+            }
+          }
+        }
+      }
+
+      Logger.error('No inline image data in response');
+      return null;
     } catch (e) {
-      Logger.error('Failed to generate image: $e');
+      Logger.error('Failed to generate story image: $e');
       return null;
     }
   }
@@ -962,7 +1018,7 @@ vocabulary_words:
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=$_apiKey',
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -1356,7 +1412,7 @@ Generate the story now:
   /// - Learning recommendations (focus areas, next steps)
   /// - Narrative summary (personalized story of child's progress)
   ///
-  /// Returns YAML-parsed map with keys: 'performance_stats', 'recommendations', 'narrative'
+  /// Returns JSON-decoded map with keys: 'performance_stats', 'recommendations', 'narrative'
   Future<Map<String, dynamic>?> generateGameSummary({
     required String childName,
     required List<Map<String, dynamic>> gameMetrics,
@@ -1374,6 +1430,10 @@ Generate the story now:
     int minDifficulty = 3;
     int maxDifficulty = 1;
     int totalTimeSeconds = 0;
+    double totalTracingCompletion = 0;
+    int tracingMetricsCount = 0;
+    int tapCorrectCount = 0;
+    int tapTotalCount = 0;
 
     for (final metric in gameMetrics) {
       totalWords += metric['total_words'] as int? ?? 0;
@@ -1386,10 +1446,33 @@ Generate the story now:
 
       minDifficulty = startLevel < minDifficulty ? startLevel : minDifficulty;
       maxDifficulty = endLevel > maxDifficulty ? endLevel : maxDifficulty;
+
+      // Aggregate new tracing metrics
+      final wordsDetail = metric['words_detail'] as List<dynamic>? ?? [];
+      for (final word in wordsDetail) {
+        final tracingCompletion =
+            word['tracing_completion_percentage'] as double? ?? 0;
+        if (tracingCompletion > 0) {
+          totalTracingCompletion += tracingCompletion;
+          tracingMetricsCount++;
+        }
+
+        final tapCorrect = word['tap_answer_correct'] as bool? ?? false;
+        if (tapCorrect) {
+          tapCorrectCount++;
+        }
+        tapTotalCount++;
+      }
     }
 
     final avgAccuracy = gameMetrics.isNotEmpty
         ? totalAccuracy / gameMetrics.length
+        : 0;
+    final avgTracingCompletion = tracingMetricsCount > 0
+        ? totalTracingCompletion / tracingMetricsCount
+        : 0;
+    final tapAccuracy = tapTotalCount > 0
+        ? (tapCorrectCount / tapTotalCount) * 100
         : 0;
     final difficultyProgression = maxDifficulty > minDifficulty
         ? 'improving'
@@ -1399,41 +1482,33 @@ Generate the story now:
 
     final prompt =
         '''
-Analyze this child's vocabulary learning performance and provide structured feedback.
+Analyze this child's vocabulary learning performance (Trace + Confirm game) and provide structured feedback.
 
 Child's Name: $childName
 Language: $language
 Games Played: ${gameMetrics.length}
-Total Words Learned: $totalWords
+Total Words Practiced: $totalWords
 Correct Answers: $correctWords
-Average Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
-Difficulty Progression: $difficultyProgression (from level $minDifficulty to $maxDifficulty)
-Total Practice Time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
+Overall Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
 
-IMPORTANT: Respond ONLY with YAML format, no markdown code blocks. Include these sections:
+Trace + Confirm Metrics:
+- Average Tracing Completion: ${avgTracingCompletion.toStringAsFixed(1)}%
+- Tap Question Accuracy: ${tapAccuracy.toStringAsFixed(1)}%
+- Difficulty Progression: $difficultyProgression (from level $minDifficulty to $maxDifficulty)
+- Total Practice Time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
 
-performance_stats: |
-  - Summarize the child's demonstrated performance (accuracy, word count, time investment)
-  - Highlight any improvements or patterns observed
-  - Compare difficulty levels achieved
+Game Format: The child traces dotted words with their finger (motor engagement), then validates understanding by selecting the correct word from 3 options (cognitive recognition).
 
-recommendations: |
-  - List 2-3 specific focus areas based on performance gaps
-  - Suggest types of words to practice next (e.g., "technical terms", "action verbs")
-  - Recommend practice frequency or difficulty adjustments
-  
-narrative: |
-  Write 2-3 sentences in $language as a warm, encouraging message celebrating the child's progress.
-  Address them by their name and reference specific improvements.
-  Keep tone age-appropriate and motivating.
-
-Response (YAML only, no code blocks):
+Generate structured feedback with three fields:
+- performance_stats: Summary of both tracing motor skills and cognitive recognition accuracy, patterns observed, difficulty progression
+- recommendations: 2-3 specific focus areas (e.g., tracing completion vs. recognition gaps), suggested practice types, frequency or difficulty adjustments
+- narrative: 2-3 warm encouraging sentences in $language addressed to $childName by name, highlighting strengths in tracing or recognition specifically
 ''';
 
     try {
       final response = await http.post(
         Uri.parse(
-          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=$_apiKey',
+          '$_geminiApiUrl/gemini-2.5-flash-lite:generateContent?key=${_getNextApiKey()}',
         ),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -1448,6 +1523,8 @@ Response (YAML only, no code blocks):
             'temperature': 0.7,
             'topP': 0.95,
             'maxOutputTokens': 1024,
+            'responseMimeType': 'application/json',
+            'responseSchema': _gameSummarySchema,
           },
         }),
       );
@@ -1470,17 +1547,17 @@ Response (YAML only, no code blocks):
         return null;
       }
 
-      // Extract YAML from response
-      final yamlContent = _extractYamlFromResponse(text);
-      if (yamlContent == null) {
-        Logger.error('Failed to extract YAML from summary response');
+      // Decode JSON response directly (structured output enforces valid JSON)
+      final Map<String, dynamic> summaryMap;
+      try {
+        summaryMap = jsonDecode(text) as Map<String, dynamic>;
+      } catch (e) {
+        Logger.error('Failed to decode JSON summary response: $e');
         return null;
       }
 
-      // Parse YAML to map
-      final summaryMap = _parseYamlToMap(yamlContent);
       if (summaryMap.isEmpty) {
-        Logger.error('Failed to parse summary YAML');
+        Logger.error('Empty JSON summary response');
         return null;
       }
 

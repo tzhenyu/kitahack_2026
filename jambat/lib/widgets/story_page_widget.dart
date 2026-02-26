@@ -7,6 +7,8 @@ class StoryPageWidget extends StatefulWidget {
   final Duration transitionDuration;
   final VoidCallback? onPageTransitionComplete;
   final int? highlightedWordIndex;
+  final bool isLastPage;
+  final VoidCallback? onFinish;
 
   const StoryPageWidget({
     Key? key,
@@ -15,6 +17,8 @@ class StoryPageWidget extends StatefulWidget {
     this.transitionDuration = const Duration(milliseconds: 600),
     this.onPageTransitionComplete,
     this.highlightedWordIndex,
+    this.isLastPage = false,
+    this.onFinish,
   }) : super(key: key);
 
   @override
@@ -81,50 +85,69 @@ class _StoryPageWidgetState extends State<StoryPageWidget>
       position: _slideAnimation,
       child: FadeTransition(
         opacity: _fadeAnimation,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // Image
-              if (widget.page.imageUrl != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: Image.network(
-                      widget.page.imageUrl!,
-                      height: 300,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return Container(
-                          height: 300,
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: Colors.grey[300],
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.image_not_supported,
-                              color: Colors.grey[600],
-                              size: 48,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Full-screen image background
+            if (widget.page.imageUrl != null)
+              Image.network(
+                widget.page.imageUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) =>
+                    _buildImageError(),
+              )
+            else
+              _buildImageError(),
+
+            // Gradient overlay for text legibility
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.35, 1.0],
+                  colors: [Colors.transparent, Colors.black87],
                 ),
-              const SizedBox(height: 24),
-              // Text
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                child: _buildHighlightedText(context),
               ),
-              const SizedBox(height: 32),
-            ],
-          ),
+            ),
+
+            // Narrative text — anchored above bottom controls
+            Positioned(
+              left: 32,
+              right: 32,
+              bottom: widget.isLastPage ? 76 : 44,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.45,
+                ),
+                child: SingleChildScrollView(
+                  child: _buildHighlightedText(context),
+                ),
+              ),
+            ),
+
+            // Finish Story button (last page only)
+            if (widget.isLastPage)
+              Positioned(
+                bottom: 16,
+                left: 64,
+                right: 64,
+                child: _FinishStoryButton(onFinish: widget.onFinish),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildImageError() {
+    return Container(
+      color: Colors.grey[900],
+      child: Center(
+        child: Icon(
+          Icons.image_not_supported,
+          color: Colors.grey[600],
+          size: 64,
         ),
       ),
     );
@@ -132,6 +155,12 @@ class _StoryPageWidgetState extends State<StoryPageWidget>
 
   /// Build text with word highlighting based on current audio position
   Widget _buildHighlightedText(BuildContext context) {
+    const textShadow = Shadow(
+      color: Colors.black87,
+      blurRadius: 8,
+      offset: Offset(0, 1),
+    );
+
     // If no word timings available, show regular text
     if (widget.page.wordTimings == null || widget.page.wordTimings!.isEmpty) {
       return Text(
@@ -139,9 +168,10 @@ class _StoryPageWidgetState extends State<StoryPageWidget>
         style: Theme.of(context).textTheme.bodyLarge?.copyWith(
           fontSize: 18,
           height: 1.8,
-          color: Colors.grey[800],
+          color: Colors.white,
+          shadows: const [textShadow],
         ),
-        textAlign: TextAlign.justify,
+        textAlign: TextAlign.left,
       );
     }
 
@@ -164,13 +194,20 @@ class _StoryPageWidgetState extends State<StoryPageWidget>
       final isHighlighted =
           cleanWord.isNotEmpty && widget.highlightedWordIndex == cleanWordIndex;
 
+      const shadow = Shadow(
+        color: Colors.black87,
+        blurRadius: 8,
+        offset: Offset(0, 1),
+      );
+
       textSpans.add(
         TextSpan(
           text: displayWord,
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
             fontSize: 18,
             height: 1.8,
-            color: Colors.grey[800],
+            color: Colors.white,
+            shadows: const [shadow],
             backgroundColor: isHighlighted
                 ? Colors.yellow.withValues(alpha: 0.6)
                 : null,
@@ -192,7 +229,8 @@ class _StoryPageWidgetState extends State<StoryPageWidget>
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
               fontSize: 18,
               height: 1.8,
-              color: Colors.grey[800],
+              color: Colors.white,
+              shadows: const [shadow],
             ),
           ),
         );
@@ -200,8 +238,68 @@ class _StoryPageWidgetState extends State<StoryPageWidget>
     }
 
     return RichText(
-      textAlign: TextAlign.justify,
+      textAlign: TextAlign.left,
       text: TextSpan(children: textSpans),
+    );
+  }
+}
+
+/// Animated "Finish Story" button shown on the last page
+class _FinishStoryButton extends StatefulWidget {
+  final VoidCallback? onFinish;
+
+  const _FinishStoryButton({this.onFinish});
+
+  @override
+  State<_FinishStoryButton> createState() => _FinishStoryButtonState();
+}
+
+class _FinishStoryButtonState extends State<_FinishStoryButton>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 600),
+    );
+    _opacity = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
+    // Delay slightly so it feels like a natural reveal
+    Future.delayed(const Duration(milliseconds: 400), () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: ElevatedButton(
+        onPressed: widget.onFinish,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.green[600],
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          elevation: 4,
+          shadowColor: Colors.black54,
+        ),
+        child: const Text(
+          'Finish Story ✨',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+        ),
+      ),
     );
   }
 }

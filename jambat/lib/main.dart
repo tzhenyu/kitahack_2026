@@ -5,10 +5,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart'
     show kDebugMode, kIsWeb, defaultTargetPlatform, TargetPlatform;
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
+import 'models/generation_config.dart';
 import 'repositories/auth_repository.dart';
 import 'repositories/firebase_auth_repository.dart';
 import 'repositories/config_repository.dart';
@@ -19,11 +21,13 @@ import 'repositories/vocabulary_repository.dart';
 import 'repositories/firestore_vocabulary_repository.dart';
 import 'repositories/game_summary_repository.dart';
 import 'repositories/firestore_game_summary_repository.dart';
+import 'repositories/chat_repository.dart';
 import 'view_models/login_view_model.dart';
 import 'view_models/game_summary_view_model.dart';
 import 'view_models/settings_view_model.dart';
 import 'view_models/storybook_view_model.dart';
 import 'view_models/vocabulary_game_view_model.dart';
+import 'view_models/chat_view_model.dart';
 import 'screens/login_screen.dart';
 import 'screens/pin_screen.dart';
 import 'screens/pin_setup_screen.dart';
@@ -40,9 +44,14 @@ import 'services/firestore_service.dart';
 import 'services/storage_service.dart';
 import 'services/text_to_speech_service.dart';
 import 'services/vocabulary_difficulty_service.dart';
+import 'services/chat_services.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Default the whole app to portrait; storybook and vocab game override this
+  // temporarily and always restore it in their dispose() methods.
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await dotenv.load(fileName: '.env');
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
@@ -57,85 +66,87 @@ Future<void> main() async {
     await FirebaseStorage.instance.useStorageEmulator(host, 9199);
   }
 
-  /// Required environment variables for AI content generation:
-  /// - GEMINI_API_KEY: Main API key for text and audio generation
-  /// - IMAGEN_API_KEY_1: First image generation API key (optional, uses main key if not provided)
-  /// - IMAGEN_API_KEY_2: Second image generation API key (optional, uses main key if not provided)
+  /// Required environment variables for AI generation:
+  /// - GEMINI_API_KEY_1 through GEMINI_API_KEY_6: API keys for load balancing (KEY_1 required)
   ///
   /// To run with environment variables:
-  /// flutter run --dart-define=GEMINI_API_KEY=your_key \
-  ///              --dart-define=IMAGEN_API_KEY_1=your_img_key1 \
-  ///              --dart-define=IMAGEN_API_KEY_2=your_img_key2
+  /// flutter run --dart-define=GEMINI_API_KEY_1=your_key1 \
+  ///              --dart-define=GEMINI_API_KEY_2=your_key2 \
+  ///              --dart-define=GEMINI_API_KEY_3=your_key3
 
-  // Get API key from environment or build constant
-  String apiKey = const String.fromEnvironment(
-    'GEMINI_API_KEY',
-    defaultValue: '',
-  );
-  if (apiKey.isEmpty) {
-    apiKey =
-        dotenv.env['GEMINI_API_KEY'] ??
-        Platform.environment['GEMINI_API_KEY'] ??
-        'YOUR_API_KEY';
+  // Helper: Load API key from environment with fallbacks
+  String loadApiKey(String keyName) {
+    // Try dart-define first
+    String key = String.fromEnvironment(keyName, defaultValue: '');
+    if (key.isNotEmpty) return key;
+
+    // Try .env and platform environment
+    key = dotenv.env[keyName] ?? Platform.environment[keyName] ?? '';
+    return key;
   }
 
-  if (apiKey == 'YOUR_API_KEY') {
+  // Load all API keys (1-6)
+  final allApiKeys = <String>[];
+  for (int i = 1; i <= 6; i++) {
+    final key = loadApiKey('GEMINI_API_KEY_$i');
+    if (key.isNotEmpty) {
+      allApiKeys.add(key);
+    }
+  }
+
+  // Fallback: Try legacy GEMINI_API_KEY name for backward compatibility
+  if (allApiKeys.isEmpty) {
+    String legacyKey = const String.fromEnvironment(
+      'GEMINI_API_KEY',
+      defaultValue: '',
+    );
+    if (legacyKey.isEmpty) {
+      legacyKey =
+          dotenv.env['GEMINI_API_KEY'] ??
+          Platform.environment['GEMINI_API_KEY'] ??
+          '';
+    }
+    if (legacyKey.isNotEmpty) {
+      allApiKeys.add(legacyKey);
+    }
+  }
+
+  // Final fallback if no keys configured
+  if (allApiKeys.isEmpty) {
+    allApiKeys.add('YOUR_API_KEY');
     Logger.warning(
-      'GEMINI_API_KEY not set. Set it with: flutter run --dart-define=GEMINI_API_KEY=your_key_here',
+      'No API keys found. Set GEMINI_API_KEY_1 with: flutter run --dart-define=GEMINI_API_KEY_1=your_key_here',
     );
   }
 
-  // Get image API keys (optional - defaults to main API key if not provided)
-  String imageApiKey1 = const String.fromEnvironment(
-    'IMAGEN_API_KEY_1',
-    defaultValue: '',
-  );
-  if (imageApiKey1.isEmpty) {
-    imageApiKey1 =
-        dotenv.env['IMAGEN_API_KEY_1'] ??
-        Platform.environment['IMAGEN_API_KEY_1'] ??
-        '';
-  }
-
-  String imageApiKey2 = const String.fromEnvironment(
-    'IMAGEN_API_KEY_2',
-    defaultValue: '',
-  );
-  if (imageApiKey2.isEmpty) {
-    imageApiKey2 =
-        dotenv.env['IMAGEN_API_KEY_2'] ??
-        Platform.environment['IMAGEN_API_KEY_2'] ??
-        '';
-  }
-
-  // Log key setup status
-  Logger.info('API Key Configuration:');
-  Logger.info(
-    '- GEMINI_API_KEY: ${apiKey != 'YOUR_API_KEY' ? 'SET' : 'NOT SET (using default)'}',
-  );
-  Logger.info(
-    '- IMAGEN_API_KEY_1: ${imageApiKey1.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}',
-  );
-  Logger.info(
-    '- IMAGEN_API_KEY_2: ${imageApiKey2.isNotEmpty ? 'SET' : 'NOT SET (will use main key)'}',
-  );
+  // Load generation configuration from environment variables
+  final generationConfig = GenerationConfig.fromEnvironment();
+  Logger.info('Generation config: $generationConfig');
 
   runApp(
     MultiProvider(
       providers: [
+        // Configuration
+        Provider<GenerationConfig>(create: (_) => generationConfig),
+
         // Services
         Provider<FirestoreService>(create: (_) => FirestoreService()),
         Provider<GenerativeAIService>(
-          create: (_) => GenerativeAIService(
-            apiKey: apiKey,
-            imageApiKeys: [
-              if (imageApiKey1.isNotEmpty) imageApiKey1,
-              if (imageApiKey2.isNotEmpty) imageApiKey2,
-            ],
-          ),
+          create: (_) => allApiKeys.length > 1
+              ? GenerativeAIService.withKeys(
+                  apiKeys: allApiKeys,
+                  imageApiKeys: allApiKeys,
+                )
+              : GenerativeAIService(apiKey: allApiKeys.first),
         ),
         Provider<StorageService>(create: (_) => StorageService()),
         Provider<TextToSpeechService>(create: (_) => TextToSpeechService()),
+        // ChatService with key rotation
+        Provider<ChatService>(
+          create: (_) => allApiKeys.length > 1
+              ? ChatService.withKeys(apiKeys: allApiKeys)
+              : ChatService(apiKey: allApiKeys.first),
+        ),
 
         // Repositories
         Provider<AuthRepository>(create: (_) => FirebaseAuthRepository()),
@@ -146,6 +157,7 @@ Future<void> main() async {
             firestoreService: context.read<FirestoreService>(),
             storageService: context.read<StorageService>(),
             firestore: FirebaseFirestore.instance,
+            generationConfig: context.read<GenerationConfig>(),
           ),
         ),
         Provider<VocabularyRepository>(
@@ -155,6 +167,12 @@ Future<void> main() async {
           create: (context) => FirestoreGameSummaryRepository(
             geminiService: context.read<GenerativeAIService>(),
             vocabularyRepository: context.read<VocabularyRepository>(),
+          ),
+        ),
+        Provider<ChatRepository>(
+          create: (context) => GeminiChatRepository(
+            chatService: context.read<ChatService>(),
+            firestoreService: context.read<FirestoreService>(),
           ),
         ),
 
@@ -193,6 +211,10 @@ Future<void> main() async {
           create: (context) => GameSummaryViewModel(
             repository: context.read<GameSummaryRepository>(),
           ),
+        ),
+        ChangeNotifierProvider<ChatViewModel>(
+          create: (context) =>
+              ChatViewModel(repository: context.read<ChatRepository>()),
         ),
       ],
       child: const MyApp(),
