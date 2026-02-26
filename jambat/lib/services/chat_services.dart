@@ -184,14 +184,13 @@ MANDATORY RULES — violating any of these is not allowed:
     ];
     if (deviceCountry != null && deviceCountry.isNotEmpty) {
       systemParts.add({
-        'text': 'Device country: $deviceCountry. Use this to localise examples and cultural references.',
+        'text':
+            'Device country: $deviceCountry. Use this to localise examples and cultural references.',
       });
     }
 
     final body = jsonEncode({
-      'system_instruction': {
-        'parts': systemParts,
-      },
+      'system_instruction': {'parts': systemParts},
       'contents': contents,
       'tools': [
         {

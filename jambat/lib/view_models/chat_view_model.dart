@@ -12,9 +12,11 @@ class ChatViewModel extends ChangeNotifier {
   final ChatRepository _repository;
   final LocationService? _locationService;
 
-  ChatViewModel({required ChatRepository repository, LocationService? locationService})
-    : _repository = repository,
-      _locationService = locationService;
+  ChatViewModel({
+    required ChatRepository repository,
+    LocationService? locationService,
+  }) : _repository = repository,
+       _locationService = locationService;
 
   final List<ChatMessage> _messages = [];
   bool _isLoading = false;
@@ -126,7 +128,9 @@ class ChatViewModel extends ChangeNotifier {
       // Pass all messages *before* the one just added as history context;
       // ChatService appends the current user turn itself.
       final historyBeforeCurrent = _messages.sublist(0, _messages.length - 1);
-      Logger.info('Sending message. current device_country=${_deviceCountry ?? 'null'}');
+      Logger.info(
+        'Sending message. current device_country=${_deviceCountry ?? 'null'}',
+      );
       final response = await _repository.sendMessage(
         userMessage.text,
         historyBeforeCurrent,
@@ -137,11 +141,14 @@ class ChatViewModel extends ChangeNotifier {
       if (response is ChatTextResponse) {
         _messages.add(ChatMessage(role: 'model', text: response.text));
       } else if (response is ChatFunctionResponse) {
-        Logger.info('Function response received; device_country before save=${_deviceCountry ?? 'null'}');
+        Logger.info(
+          'Function response received; device_country before save=${_deviceCountry ?? 'null'}',
+        );
         // Ensure we have a device country at save time. If not available yet,
         // attempt a last-ditch synchronous fetch (await) before saving.
         String? finalCountry = _deviceCountry;
-        if ((finalCountry == null || finalCountry.isEmpty) && _locationService != null) {
+        if ((finalCountry == null || finalCountry.isEmpty) &&
+            _locationService != null) {
           try {
             finalCountry = await _locationService!.getCountry();
             if (finalCountry != null && finalCountry.isNotEmpty) {
@@ -159,11 +166,7 @@ class ChatViewModel extends ChangeNotifier {
         }
 
         // Save preferences and append a confirmation message.
-        await _repository.savePreferences(
-          _parentUid,
-          _childId,
-          merged,
-        );
+        await _repository.savePreferences(_parentUid, _childId, merged);
         _preferencesSaved = true;
         _messages.add(
           ChatMessage(

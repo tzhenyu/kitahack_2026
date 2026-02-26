@@ -43,11 +43,11 @@ class GeminiChatRepository implements ChatRepository {
     Uint8List? imageBytes,
     String? deviceCountry,
   }) => _chatService.sendMessage(
-        userText,
-        history,
-        imageBytes: imageBytes,
-        deviceCountry: deviceCountry,
-      );
+    userText,
+    history,
+    imageBytes: imageBytes,
+    deviceCountry: deviceCountry,
+  );
 
   @override
   Future<void> savePreferences(
