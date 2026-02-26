@@ -446,8 +446,8 @@ class GenerativeAIService {
           ],
           'parameters': {
             'sampleCount': 1,
-            'aspectRatio': '1:1',
-            'outputPixelRatio': '512x512',
+            'aspectRatio': '16:9',
+            'outputPixelRatio': '1280x896',
           },
         }),
       );
@@ -512,7 +512,7 @@ REQUIREMENTS:
 - Appropriate for ages 3-8
 - Clear, engaging visual narrative
 - No text or letters in image
-- Square format (1:1 aspect ratio)
+- Landscape composition (16:9 aspect ratio)
 ''';
   }
 
