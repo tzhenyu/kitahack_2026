@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../services/auth_service.dart';
@@ -8,6 +9,7 @@ import '../models/child_profile.dart';
 import '../view_models/login_view_model.dart';
 import '../theme/app_colors.dart';
 import '../screens/game_summary_screen.dart';
+import '../screens/chat_screen.dart';
 
 class ParentHome extends StatefulWidget {
   const ParentHome({super.key});
@@ -24,10 +26,9 @@ class _ParentHomeState extends State<ParentHome>
   @override
   void initState() {
     super.initState();
-    _spinController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 24),
-    )..repeat();
+    // Re-lock portrait in case storybook/vocab game left landscape active
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _loadChildren();
   }
 
@@ -68,12 +69,16 @@ class _ParentHomeState extends State<ParentHome>
     );
   }
 
-  void _onLogout() async {
-    final viewModel = context.read<LoginViewModel>();
-    await viewModel.signOut();
-    if (mounted) {
-      Navigator.pushReplacementNamed(context, '/');
-    }
+  void _openChatScreen(String childId) {
+    final auth = AuthService();
+    final parentUid = auth.currentUser?.uid ?? '';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            ChatScreen(parentUid: parentUid, childId: childId),
+      ),
+    );
   }
 
   @override
@@ -227,122 +232,18 @@ class _ParentHomeState extends State<ParentHome>
                 ],
               ),
             ),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Card(
-            color: AppColors.skyCloud,
-            elevation: 1,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+            const SizedBox(height: 12.0),
+            ElevatedButton(
+              onPressed: () => Navigator.pushNamed(context, '/pin_setup'),
+              child: const Text('Set Parent PIN'),
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Text(
-                    'Favorite',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.skyTwilight,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Animals',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      color: AppColors.skyNightNavy,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
+            const SizedBox(height: 8.0),
+            ElevatedButton(
+              onPressed: () => Navigator.pushNamed(context, '/onboarding'),
+              child: const Text('Add Child Profile'),
             ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildArtworkGallery(BuildContext context) {
-    return Card(
-      color: AppColors.skyCloud,
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Recent Artwork',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: AppColors.skyNightNavy,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              height: 100,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: 3,
-                separatorBuilder: (context, index) => const SizedBox(width: 12),
-                itemBuilder: (context, index) {
-                  return Container(
-                    width: 100,
-                    decoration: BoxDecoration(
-                      color: AppColors.skyMorning,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.brush_outlined,
-                        color: AppColors.skyTwilight.withValues(alpha: 0.5),
-                        size: 32,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFooterActions(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24.0),
-      child: Column(
-        children: [
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Chatbot coming soon!')),
-                );
-              },
-              icon: const Icon(Icons.chat_bubble_outline),
-              label: const Text('Open Interaction Helper'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.skyCloud,
-                foregroundColor: AppColors.skyNightNavy,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  side: const BorderSide(color: AppColors.skyLavender),
-                ),
-                elevation: 2,
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: TextButton.icon(
+            const SizedBox(height: 8.0),
+            ElevatedButton(
               onPressed: () async {
                 final auth = AuthService();
                 final user = auth.currentUser;
@@ -404,17 +305,30 @@ class _ParentHomeState extends State<ParentHome>
                 ),
               ],
             ),
-            ElevatedButton.icon(
-              onPressed: () => _openSummaryScreen(child.id ?? '', child.name),
-              icon: const Icon(Icons.assessment),
-              label: const Text('Summary'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.skyLavender,
-                foregroundColor: AppColors.skyNightNavy,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: () => _openChatScreen(child.id ?? ''),
+                  icon: const Icon(Icons.tune, size: 16.0),
+                  label: const Text('Preferences'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.deepPurple,
+                    foregroundColor: Colors.white,
+                  ),
                 ),
-              ),
+                const SizedBox(width: 8.0),
+                ElevatedButton.icon(
+                  onPressed: () =>
+                      _openSummaryScreen(child.id ?? '', child.name),
+                  icon: const Icon(Icons.assessment, size: 16.0),
+                  label: const Text('Summary'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blue[600],
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

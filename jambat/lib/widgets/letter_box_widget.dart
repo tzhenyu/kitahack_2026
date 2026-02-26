@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 class LetterBoxWidget extends StatelessWidget {
   final String letter;
   final bool isDragging;
+  final double width;
+  final double height;
   final VoidCallback? onDragStarted;
   final VoidCallback? onDragCompleted;
   final VoidCallback? onDragCanceled;
@@ -13,6 +15,8 @@ class LetterBoxWidget extends StatelessWidget {
   const LetterBoxWidget({
     super.key,
     required this.letter,
+    this.width = 56.0,
+    this.height = 56.0,
     this.isDragging = false,
     this.onDragStarted,
     this.onDragCompleted,
@@ -39,8 +43,8 @@ class LetterBoxWidget extends StatelessWidget {
     return Opacity(
       opacity: opacity,
       child: Container(
-        width: 56,
-        height: 56,
+        width: width,
+        height: height,
         margin: const EdgeInsets.symmetric(horizontal: 4.0),
         decoration: BoxDecoration(
           color: isDragging ? Colors.blue[300] : Colors.blue[100],
@@ -61,7 +65,7 @@ class LetterBoxWidget extends StatelessWidget {
           child: Text(
             letter.toUpperCase(),
             style: TextStyle(
-              fontSize: 28.0,
+              fontSize: width <= 40 ? 14.0 : 16.0,
               fontWeight: FontWeight.bold,
               color: Colors.blue[900],
             ),

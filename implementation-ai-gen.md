@@ -96,7 +96,7 @@ else Parallel Task 2: Image Generation (Split across 2 keys)
   
   par Image Batch 1 (Key 1)
     loop Pages 1-4
-      Gemini -> API_Img1: POST /imagen-4.0-generate-001\n(Scene + Character Template + Style)
+      Gemini -> API_Img1: POST /gemini-2.5-flash-image\n(Scene + Character Template + Style)
       activate API_Img1
       note right of API_Img1
         **Consistent Image Prompt:**
@@ -114,7 +114,7 @@ else Parallel Task 2: Image Generation (Split across 2 keys)
   
   else Image Batch 2 (Key 2)
     loop Pages 5-8
-      Gemini -> API_Img2: POST /imagen-4.0-generate-001\n(Scene + Character Template + Style)
+      Gemini -> API_Img2: POST /gemini-2.5-flash-image\n(Scene + Character Template + Style)
       activate API_Img2
       note right of API_Img2
         **Same Prompt Structure as Batch 1**

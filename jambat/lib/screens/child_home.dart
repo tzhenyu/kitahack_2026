@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
 import '../services/auth_service.dart';
-import '../services/preference_service.dart';
 import '../view_models/settings_view_model.dart';
 import '../view_models/storybook_view_model.dart';
 
@@ -18,7 +18,17 @@ class _ChildHomeState extends State<ChildHome> {
   final AuthService _auth = AuthService();
   bool _loading = true;
   String? _childId;
-  List<Map<String, dynamic>> _sessions = [];
+  String? _childName;
+  List<Map<String, dynamic>> _activeSessions = [];
+  List<Map<String, dynamic>> _completedSessions = [];
+
+  @override
+  void initState() {
+    super.initState();
+    // Re-lock portrait in case storybook/vocab game left landscape active
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  }
 
   @override
   void didChangeDependencies() {
@@ -27,12 +37,29 @@ class _ChildHomeState extends State<ChildHome> {
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
     _childId = args == null ? null : args['childId'] as String?;
     _loadSessions();
+    _loadChildName();
     _persistChildMode();
   }
 
   Future<void> _persistChildMode() async {
     final viewModel = context.read<SettingsViewModel>();
     await viewModel.switchToChildMode();
+  }
+
+  Future<void> _loadChildName() async {
+    if (_childId == null) return;
+
+    final parentUid = _auth.currentUser?.uid;
+    if (parentUid == null) return;
+
+    try {
+      final profile = await _fs.getChildProfile(parentUid, _childId!);
+      if (mounted && profile != null) {
+        setState(() => _childName = profile.name);
+      }
+    } catch (e) {
+      // Silently fail - will just show the child ID
+    }
   }
 
   Future<void> _generateStory() async {
@@ -62,13 +89,24 @@ class _ChildHomeState extends State<ChildHome> {
     );
 
     try {
-      // Load mock preferences
-      final prefs = await PreferenceService.loadMockPreferences();
+      // Load preferences from Firestore for the selected child.
+      final parentUid = _auth.currentUser?.uid;
+      if (parentUid == null) {
+        if (mounted) Navigator.pop(context);
+        if (mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
+        }
+        return;
+      }
+
+      final prefs = await _fs.getChildPreferences(parentUid, _childId!);
       if (prefs == null) {
         if (mounted) Navigator.pop(context);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Failed to load preferences')),
+            const SnackBar(content: Text('Failed to load child preferences')),
           );
         }
         return;
@@ -77,18 +115,6 @@ class _ChildHomeState extends State<ChildHome> {
       // Generate story via ViewModel
       if (mounted) {
         final viewModel = context.read<StoryViewModel>();
-        final parentUid = _auth.currentUser?.uid;
-
-        if (parentUid == null) {
-          if (mounted) Navigator.pop(context);
-          if (mounted) {
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
-          }
-          return;
-        }
-
         await viewModel.generateNewStory(
           parentUid,
           _childId!,
@@ -111,7 +137,7 @@ class _ChildHomeState extends State<ChildHome> {
               ),
             );
 
-            // Refresh sessions list to show the new story
+            // Refresh sessions lists to show the new story
             await _loadSessions();
 
             // Navigate to storybook with generated story ID
@@ -175,9 +201,16 @@ class _ChildHomeState extends State<ChildHome> {
     setState(() => _loading = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final list = await _fs.fetchBufferSessions(user.uid, _childId!);
+      final activeSessions = await _fs.fetchActiveSessions(user.uid, _childId!);
+      final completedSessions = await _fs.fetchCompletedSessions(
+        user.uid,
+        _childId!,
+      );
       if (!mounted) return;
-      setState(() => _sessions = list);
+      setState(() {
+        _activeSessions = activeSessions;
+        _completedSessions = completedSessions;
+      });
     } catch (e) {
       if (mounted) {
         messenger.showSnackBar(
@@ -189,91 +222,112 @@ class _ChildHomeState extends State<ChildHome> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_childId == null ? 'Child Home' : 'Child: $_childId'),
-        actions: [
-          IconButton(
-            tooltip: 'Switch to Parent Mode',
-            icon: const Icon(Icons.switch_left),
-            onPressed: () {
-              Navigator.pushNamed(context, '/pin');
+  Widget _buildSessionsList(List<Map<String, dynamic>> sessions) {
+    if (sessions.isEmpty) {
+      return const Center(child: Text('No sessions'));
+    }
+
+    return ListView.builder(
+      itemCount: sessions.length,
+      itemBuilder: (context, i) {
+        final s = sessions[i];
+        final sessionId = s['id'] as String? ?? 'session_$i';
+        final title =
+            s['title'] as String? ?? s['venue_type'] as String? ?? 'Session';
+
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: ListTile(
+            title: Text(title),
+            subtitle: Text(
+              s['description'] as String? ?? s['status'] as String? ?? '',
+            ),
+            trailing: const Icon(Icons.arrow_forward),
+            onTap: () {
+              final parentUid = _auth.currentUser?.uid;
+              if (parentUid == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Not authenticated')),
+                );
+                return;
+              }
+              Navigator.pushNamed(
+                context,
+                '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$sessionId',
+              ).then((_) {
+                // Refresh session lists when returning from storybook
+                _loadSessions();
+              });
             },
           ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : (_childId == null
-                ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('No child selected.'),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          onPressed: () =>
-                              Navigator.pushNamed(context, '/select_child'),
-                          child: const Text('Select Child'),
-                        ),
-                      ],
-                    ),
-                  )
-                : (_sessions.isEmpty
-                      ? const Center(child: Text('No ready sessions.'))
-                      : ListView.builder(
-                          itemCount: _sessions.length,
-                          itemBuilder: (context, i) {
-                            final s = _sessions[i];
-                            final sessionId =
-                                s['id'] as String? ?? 'session_$i';
-                            final title =
-                                s['title'] as String? ??
-                                s['venue_type'] as String? ??
-                                'Session';
+        );
+      },
+    );
+  }
 
-                            return Card(
-                              margin: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              child: ListTile(
-                                title: Text(title),
-                                subtitle: Text(
-                                  s['description'] as String? ??
-                                      s['status'] as String? ??
-                                      '',
-                                ),
-                                trailing: const Icon(Icons.arrow_forward),
-                                onTap: () {
-                                  final parentUid = _auth.currentUser?.uid;
-                                  if (parentUid == null) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Not authenticated'),
-                                      ),
-                                    );
-                                    return;
-                                  }
-                                  Navigator.pushNamed(
-                                    context,
-                                    '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$sessionId',
-                                  );
-                                },
-                              ),
-                            );
-                          },
-                        ))),
-      floatingActionButton: _childId != null
-          ? FloatingActionButton.extended(
-              onPressed: _generateStory,
-              icon: const Icon(Icons.auto_awesome),
-              label: const Text('Generate Story'),
-              tooltip: 'Generate a new story with AI',
-            )
-          : null,
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_childName == null ? 'Child Home' : 'Child: $_childName'),
+          actions: [
+            IconButton(
+              tooltip: 'Switch to Parent Mode',
+              icon: const Icon(Icons.switch_left),
+              onPressed: () {
+                Navigator.pushNamed(context, '/pin');
+              },
+            ),
+          ],
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Active'),
+              Tab(text: 'Archive'),
+            ],
+          ),
+        ),
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : (_childId == null
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('No child selected.'),
+                          const SizedBox(height: 12),
+                          ElevatedButton(
+                            onPressed: () =>
+                                Navigator.pushNamed(context, '/select_child'),
+                            child: const Text('Select Child'),
+                          ),
+                        ],
+                      ),
+                    )
+                  : TabBarView(
+                      children: [
+                        // Active Tab
+                        _activeSessions.isEmpty
+                            ? const Center(child: Text('No active sessions.'))
+                            : _buildSessionsList(_activeSessions),
+                        // Archive Tab
+                        _completedSessions.isEmpty
+                            ? const Center(
+                                child: Text('No completed sessions.'),
+                              )
+                            : _buildSessionsList(_completedSessions),
+                      ],
+                    )),
+        floatingActionButton: _childId != null
+            ? FloatingActionButton.extended(
+                onPressed: _generateStory,
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Generate Story'),
+                tooltip: 'Generate a new story with AI',
+              )
+            : null,
+      ),
     );
   }
 }

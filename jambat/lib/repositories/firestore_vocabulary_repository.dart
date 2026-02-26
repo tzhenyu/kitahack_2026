@@ -55,7 +55,7 @@ class FirestoreVocabularyRepository implements VocabularyRepository {
           .doc(childId)
           .collection('game_logs')
           .add({
-            'game_type': 'vocabulary_drag_drop',
+            'game_type': 'vocabulary_trace_confirm',
             'session_id': sessionId,
             'story_id': storyId,
             'session_difficulty_start_level': sessionDifficultyStartLevel,
@@ -91,7 +91,7 @@ class FirestoreVocabularyRepository implements VocabularyRepository {
           .collection('children')
           .doc(childId)
           .collection('game_logs')
-          .where('game_type', isEqualTo: 'vocabulary_drag_drop')
+          .where('game_type', isEqualTo: 'vocabulary_trace_confirm')
           .orderBy('created_at', descending: true)
           .limit(limit)
           .get();

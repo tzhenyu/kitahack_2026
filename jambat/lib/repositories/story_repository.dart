@@ -48,4 +48,11 @@ abstract class StoryRepository {
 
   /// Fetch all stories read by a child (with session logs)
   Future<List<Map<String, dynamic>>> fetchStoryHistory(String childId);
+
+  /// Mark a story as completed by the child (after finishing story + vocabulary game)
+  Future<bool> markStoryAsCompleted(
+    String parentUid,
+    String childId,
+    String storyId,
+  );
 }

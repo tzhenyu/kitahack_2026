@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/app_config.dart';
 import '../models/child_profile.dart';
+import '../models/preferences.dart';
 import 'logger_service.dart';
 
 class FirestoreService {
@@ -57,9 +58,8 @@ class FirestoreService {
 
   Future<String> createChildProfile(
     String parentUid,
-    ChildProfile profile, {
-    int initialBuffer = 3,
-  }) async {
+    ChildProfile profile,
+  ) async {
     final childrenRef = _db
         .collection('users')
         .doc(parentUid)
@@ -68,33 +68,7 @@ class FirestoreService {
     final toSave = profile.toMap()..addAll({'is_active': true});
     // ensure created_at is set server-side
     await docRef.set({...toSave, 'created_at': FieldValue.serverTimestamp()});
-    await generateInitialBuffer(parentUid, docRef.id, count: initialBuffer);
     return docRef.id;
-  }
-
-  Future<void> generateInitialBuffer(
-    String parentUid,
-    String childId, {
-    int count = 3,
-  }) async {
-    final bufferRef = _db
-        .collection('users')
-        .doc(parentUid)
-        .collection('children')
-        .doc(childId)
-        .collection('buffer_sessions');
-
-    final batch = _db.batch();
-    for (var i = 0; i < count; i++) {
-      final doc = bufferRef.doc();
-      batch.set(doc, {
-        'title': 'Welcome Session ${i + 1}',
-        'content': 'This is an auto-generated starter session.',
-        'ready': true,
-        'created_at': FieldValue.serverTimestamp(),
-      });
-    }
-    await batch.commit();
   }
 
   Future<void> saveSessionLog(
@@ -109,6 +83,21 @@ class FirestoreService {
         .doc(childId)
         .collection('session_logs');
     await logsRef.add({...payload, 'created_at': FieldValue.serverTimestamp()});
+  }
+
+  /// Updates preference fields on an existing child document without
+  /// overwriting unchanged fields.
+  Future<void> updateChildPreferences(
+    String parentUid,
+    String childId,
+    Map<String, dynamic> prefs,
+  ) async {
+    await _db
+        .collection('users')
+        .doc(parentUid)
+        .collection('children')
+        .doc(childId)
+        .update(prefs);
   }
 
   Future<List<ChildProfile>> listChildren(String parentUid) async {
@@ -138,6 +127,23 @@ class FirestoreService {
     return ChildProfile.fromMap(childDoc.data() ?? {}, childDoc.id);
   }
 
+  /// Loads a child document and parses it as [GamePreferences], including
+  /// all preference fields saved by the chatbot (themes, difficulty, etc.).
+  Future<GamePreferences?> getChildPreferences(
+    String parentUid,
+    String childId,
+  ) async {
+    final childDoc = await _db
+        .collection('users')
+        .doc(parentUid)
+        .collection('children')
+        .doc(childId)
+        .get();
+
+    if (!childDoc.exists) return null;
+    return GamePreferences.fromMap(childDoc.data() ?? {}, childDoc.id);
+  }
+
   Future<List<Map<String, dynamic>>> fetchBufferSessions(
     String parentUid,
     String childId, {
@@ -154,5 +160,86 @@ class FirestoreService {
         .limit(limit)
         .get();
     return snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+  }
+
+  /// Fetch active (incomplete) stories for a child
+  Future<List<Map<String, dynamic>>> fetchActiveSessions(
+    String parentUid,
+    String childId, {
+    int limit = 20,
+  }) async {
+    try {
+      Logger.info('Fetching active sessions for child: $childId');
+      final bufferRef = _db
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions');
+      final snap = await bufferRef
+          .where('ready', isEqualTo: true)
+          .where('completed', isNotEqualTo: true)
+          .orderBy('completed')
+          .orderBy('created_at', descending: true)
+          .limit(limit)
+          .get();
+      return snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+    } catch (e) {
+      Logger.error('Failed to fetch active sessions: $e');
+      return [];
+    }
+  }
+
+  /// Fetch completed stories for a child
+  Future<List<Map<String, dynamic>>> fetchCompletedSessions(
+    String parentUid,
+    String childId, {
+    int limit = 20,
+  }) async {
+    try {
+      Logger.info('Fetching completed sessions for child: $childId');
+      final bufferRef = _db
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions');
+      final snap = await bufferRef
+          .where('completed', isEqualTo: true)
+          .orderBy('completed_at', descending: true)
+          .limit(limit)
+          .get();
+      return snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+    } catch (e) {
+      Logger.error('Failed to fetch completed sessions: $e');
+      return [];
+    }
+  }
+
+  /// Mark a story as completed in Firestore
+  Future<bool> markStoryAsCompleted(
+    String parentUid,
+    String childId,
+    String storyId,
+  ) async {
+    try {
+      Logger.info('Marking story as completed: $storyId');
+      await _db
+          .collection('users')
+          .doc(parentUid)
+          .collection('children')
+          .doc(childId)
+          .collection('buffer_sessions')
+          .doc(storyId)
+          .update({
+            'completed': true,
+            'completed_at': FieldValue.serverTimestamp(),
+          });
+      Logger.success('Story marked as completed: $storyId');
+      return true;
+    } catch (e) {
+      Logger.error('Failed to mark story as completed: $e');
+      return false;
+    }
   }
 }
