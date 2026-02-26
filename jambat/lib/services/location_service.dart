@@ -52,9 +52,7 @@ class LocationService {
         Logger.info('Got position: ${pos.latitude}, ${pos.longitude}');
       } catch (e) {
         Logger.info('getCurrentPosition failed or timed out: $e');
-        Logger.warning(
-          'GPS location unavailable; defaulting to Malaysia',
-        );
+        Logger.warning('GPS location unavailable; defaulting to Malaysia');
         return 'MY'; // Default to Malaysia for emulator/testing
       }
 
@@ -88,7 +86,9 @@ class LocationService {
       // Use platform locale as fallback
       final locale = ui.PlatformDispatcher.instance.locale;
       final code = locale.countryCode;
-      Logger.info('Device locale: language=${locale.languageCode}, country=${locale.countryCode}, full=${locale.toLanguageTag()}');
+      Logger.info(
+        'Device locale: language=${locale.languageCode}, country=${locale.countryCode}, full=${locale.toLanguageTag()}',
+      );
       if (code != null && code.isNotEmpty) {
         Logger.info('Using country code from locale: $code');
         return code;
@@ -101,7 +101,9 @@ class LocationService {
         Logger.info('Extracted country code from language tag: $extracted');
         return extracted;
       }
-      Logger.warning('Could not extract country code from locale; defaulting to Malaysia');
+      Logger.warning(
+        'Could not extract country code from locale; defaulting to Malaysia',
+      );
     } catch (e) {
       Logger.error('Error reading device locale: $e');
     }
