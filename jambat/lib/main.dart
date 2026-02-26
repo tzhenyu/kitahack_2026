@@ -39,6 +39,7 @@ import 'screens/detach_screen.dart';
 import 'screens/storybook_screen.dart';
 import 'screens/vocabulary_game_screen.dart';
 import 'services/logger_service.dart';
+import 'theme/app_theme.dart';
 import 'services/gemini_service.dart';
 import 'services/firestore_service.dart';
 import 'services/storage_service.dart';
@@ -229,7 +230,7 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Jambat',
-      theme: ThemeData(primarySwatch: Colors.deepPurple),
+      theme: AppTheme.lightTheme,
       initialRoute: '/',
       routes: {
         '/': (context) => const LoginScreen(),
