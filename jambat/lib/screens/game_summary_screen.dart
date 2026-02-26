@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../view_models/game_summary_view_model.dart';
+import '../theme/app_colors.dart';
 
 /// Screen for displaying AI-generated game summaries.
 ///
@@ -89,189 +90,262 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: Text('${widget.childName}\'s Progress'),
-        backgroundColor: Colors.blue[600],
-        foregroundColor: Colors.white,
+        title: Text(
+          '${widget.childName}\'s Progress',
+          style: const TextStyle(color: AppColors.skyNightNavy),
+        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: AppColors.skyNightNavy),
       ),
-      body: Consumer<GameSummaryViewModel>(
-        builder: (context, viewModel, _) {
-          // Loading state
-          if (viewModel.isLoading) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const CircularProgressIndicator(),
-                  const SizedBox(height: 16.0),
-                  Text(
-                    'Analyzing games...',
-                    style: TextStyle(fontSize: 16.0, color: Colors.grey[600]),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          // Error state
-          if (viewModel.errorMessage != null) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.error_outline, size: 80.0, color: Colors.red[300]),
-                  const SizedBox(height: 16.0),
-                  Text(
-                    viewModel.errorMessage!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 16.0),
-                  ),
-                  const SizedBox(height: 24.0),
-                  ElevatedButton(
-                    onPressed: _generateNewSummary,
-                    child: const Text('Try Again'),
-                  ),
-                ],
-              ),
-            );
-          }
-
-          // No summary state
-          if (viewModel.summary == null) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.assessment, size: 80.0, color: Colors.blue[300]),
-                  const SizedBox(height: 16.0),
-                  const Text(
-                    'No summary yet',
-                    style: TextStyle(
-                      fontSize: 18.0,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8.0),
-                  Text(
-                    'Generate a summary to see ${widget.childName}\'s progress',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 14.0, color: Colors.grey[600]),
-                  ),
-                  const SizedBox(height: 24.0),
-                  ElevatedButton.icon(
-                    onPressed: _generateNewSummary,
-                    icon: const Icon(Icons.auto_awesome),
-                    label: const Text('Generate Summary'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue[600],
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 24.0,
-                        vertical: 12.0,
+      body: Container(
+        decoration: const BoxDecoration(gradient: AppColors.skyGradient),
+        child: SafeArea(
+          child: Consumer<GameSummaryViewModel>(
+            builder: (context, viewModel, _) {
+              // Loading state
+              if (viewModel.isLoading) {
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const CircularProgressIndicator(
+                        color: AppColors.skyNightNavy,
                       ),
-                    ),
+                      const SizedBox(height: 16.0),
+                      Text(
+                        'Analyzing games...',
+                        style: TextStyle(
+                          fontSize: 16.0,
+                          color: AppColors.skyTwilight,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            );
-          }
+                );
+              }
 
-          // Summary displayed state
-          final summary = viewModel.summary!;
-          final metrics = summary.metricsSnapshot;
-
-          return SingleChildScrollView(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header with metadata
-                Card(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12.0),
+              // Error state
+              if (viewModel.errorMessage != null) {
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.error_outline,
+                        size: 80.0,
+                        color: AppColors.skyError,
+                      ),
+                      const SizedBox(height: 16.0),
+                      Text(
+                        viewModel.errorMessage!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 16.0,
+                          color: AppColors.skyNightNavy,
+                        ),
+                      ),
+                      const SizedBox(height: 24.0),
+                      ElevatedButton(
+                        onPressed: _generateNewSummary,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.skyCloud,
+                          foregroundColor: AppColors.skyNightNavy,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24.0),
+                            side: const BorderSide(
+                              color: AppColors.buttonBorder,
+                            ),
+                          ),
+                        ),
+                        child: const Text('Try Again'),
+                      ),
+                    ],
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                );
+              }
+
+              // No summary state
+              if (viewModel.summary == null) {
+                return Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.assessment,
+                        size: 80.0,
+                        color: AppColors.skyTwilight,
+                      ),
+                      const SizedBox(height: 16.0),
+                      const Text(
+                        'No summary yet',
+                        style: TextStyle(
+                          fontSize: 18.0,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.skyNightNavy,
+                        ),
+                      ),
+                      const SizedBox(height: 8.0),
+                      Text(
+                        'Generate a summary to see ${widget.childName}\'s progress',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 14.0,
+                          color: AppColors.skyTwilight,
+                        ),
+                      ),
+                      const SizedBox(height: 24.0),
+                      ElevatedButton.icon(
+                        onPressed: _generateNewSummary,
+                        icon: const Icon(Icons.auto_awesome),
+                        label: const Text('Generate Summary'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.skyCloud,
+                          foregroundColor: AppColors.skyNightNavy,
+                          elevation: 2,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24.0),
+                            side: const BorderSide(
+                              color: AppColors.buttonBorder,
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24.0,
+                            vertical: 12.0,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }
+
+              // Summary displayed state
+              final summary = viewModel.summary!;
+              final metrics = summary.metricsSnapshot;
+
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(16.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Header with metadata
+                    Card(
+                      color: AppColors.skyCloud,
+                      elevation: 1,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16.0),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(20.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Summary Generated',
-                                    style: TextStyle(
-                                      fontSize: 12.0,
-                                      color: Colors.grey[600],
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        'Summary Generated',
+                                        style: TextStyle(
+                                          fontSize: 12.0,
+                                          color: AppColors.skyTwilight,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4.0),
+                                      Text(
+                                        DateFormat(
+                                          'MMM d, yyyy h:mm a',
+                                        ).format(summary.generatedAt),
+                                        style: const TextStyle(
+                                          fontSize: 14.0,
+                                          color: AppColors.skyNightNavy,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.skyMorning,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Text(
+                                    '${summary.gameCount} games',
+                                    style: const TextStyle(
+                                      color: AppColors.skyNightNavy,
                                       fontWeight: FontWeight.w500,
                                     ),
                                   ),
-                                  const SizedBox(height: 4.0),
-                                  Text(
-                                    DateFormat(
-                                      'MMM d, yyyy h:mm a',
-                                    ).format(summary.generatedAt),
-                                    style: const TextStyle(fontSize: 14.0),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Chip(
-                              label: Text('${summary.gameCount} games'),
-                              backgroundColor: Colors.blue[100],
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ),
-                const SizedBox(height: 16.0),
+                    const SizedBox(height: 16.0),
 
-                // Narrative section
-                if (summary.content?.narrative.isNotEmpty ?? false)
-                  _buildSection(
-                    title: '🎯 Progress Story',
-                    content: summary.content!.narrative,
-                    backgroundColor: Colors.amber[50],
-                  ),
-                const SizedBox(height: 16.0),
+                    // Narrative section
+                    if (summary.content?.narrative.isNotEmpty ?? false)
+                      _buildSection(
+                        title: '🎯 Progress Story',
+                        content: summary.content!.narrative,
+                        backgroundColor: Colors.amber[50],
+                      ),
+                    const SizedBox(height: 16.0),
 
-                // Performance stats section
-                if (metrics != null) _buildStatsSection(metrics),
-                const SizedBox(height: 16.0),
+                    // Performance stats section
+                    if (metrics != null) _buildStatsSection(metrics),
+                    const SizedBox(height: 16.0),
 
-                // Recommendations section
-                if (summary.content?.recommendations.isNotEmpty ?? false)
-                  _buildSection(
-                    title: '💡 Recommendations',
-                    content: summary.content!.recommendations,
-                    backgroundColor: Colors.green[50],
-                  ),
-                const SizedBox(height: 24.0),
+                    // Recommendations section
+                    if (summary.content?.recommendations.isNotEmpty ?? false)
+                      _buildSection(
+                        title: '💡 Recommendations',
+                        content: summary.content!.recommendations,
+                        backgroundColor: Colors.green[50],
+                      ),
+                    const SizedBox(height: 24.0),
 
-                // Generate New Summary button
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _generateNewSummary,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Generate New Summary'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue[600],
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 12.0),
+                    // Generate New Summary button
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _generateNewSummary,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Generate New Summary'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.skyCloud,
+                          foregroundColor: AppColors.skyNightNavy,
+                          elevation: 2,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24.0),
+                            side: const BorderSide(
+                              color: AppColors.buttonBorder,
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 16.0),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-          );
-        },
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -283,22 +357,31 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
     Color? backgroundColor,
   }) {
     return Card(
-      color: backgroundColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.0)),
+      color: backgroundColor ?? AppColors.skyCloud,
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(20.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               title,
               style: const TextStyle(
-                fontSize: 16.0,
+                fontSize: 18.0,
                 fontWeight: FontWeight.bold,
+                color: AppColors.skyNightNavy,
               ),
             ),
             const SizedBox(height: 12.0),
-            Text(content, style: const TextStyle(fontSize: 14.0, height: 1.6)),
+            Text(
+              content,
+              style: const TextStyle(
+                fontSize: 15.0,
+                height: 1.6,
+                color: AppColors.skyNightNavy,
+              ),
+            ),
           ],
         ),
       ),
@@ -314,17 +397,23 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
         : '➡️ Stable';
 
     return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.0)),
+      color: AppColors.skyCloud,
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.all(20.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
               '📊 Performance Stats',
-              style: TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 18.0,
+                fontWeight: FontWeight.bold,
+                color: AppColors.skyNightNavy,
+              ),
             ),
-            const SizedBox(height: 12.0),
+            const SizedBox(height: 16.0),
             _buildStatRow(
               label: 'Games Completed',
               value: '${metrics.totalGames}',
@@ -362,11 +451,18 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
         children: [
           Text(
             label,
-            style: TextStyle(fontSize: 14.0, color: Colors.grey[700]),
+            style: const TextStyle(
+              fontSize: 15.0,
+              color: AppColors.skyTwilight,
+            ),
           ),
           Text(
             value,
-            style: const TextStyle(fontSize: 14.0, fontWeight: FontWeight.bold),
+            style: const TextStyle(
+              fontSize: 15.0,
+              fontWeight: FontWeight.bold,
+              color: AppColors.skyNightNavy,
+            ),
           ),
         ],
       ),
