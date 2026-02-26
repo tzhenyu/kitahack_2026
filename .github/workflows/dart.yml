@@ -28,18 +28,18 @@ jobs:
           path: |
             ~/.pub-cache
             ~/.gradle
-          key: ${{ runner.os }}-flutter-${{ hashFiles('core/pubspec.lock') }}
+          key: ${{ runner.os }}-flutter-${{ hashFiles('jambat/pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-flutter-
 
       # Install dependencies
       - name: Install dependencies
-        working-directory: core
+        working-directory: jambat
         run: flutter pub get
 
       # Build APK
       - name: Build release APK
-        working-directory: core
+        working-directory: jambat
         run: flutter build apk --release
 
       # Rename output (keep timestamped name)
@@ -48,7 +48,7 @@ jobs:
         run: |
           DATE=$(date +'%Y-%m-%d_%H-%M-%S')
           FILENAME="MEDIARC-${DATE}.apk"
-          cp core/build/app/outputs/flutter-apk/app-release.apk $FILENAME
+          cp jambat/build/app/outputs/flutter-apk/app-release.apk $FILENAME
           echo "apk_name=$FILENAME" >> $GITHUB_OUTPUT
 
       # ---- 🔥 Remove previous assets from "latest" release ----
