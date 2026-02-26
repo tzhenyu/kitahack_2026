@@ -38,9 +38,9 @@ class VocabSuccessWidget extends StatelessWidget {
                   Icon(Icons.celebration, size: 48.0, color: Colors.green[600]),
                   const SizedBox(height: 8.0),
 
-                  // "Great job!" text
+                  // "Great tracing!" text
                   const Text(
-                    'Great job!',
+                    'Great tracing!',
                     style: TextStyle(
                       fontSize: 24.0,
                       fontWeight: FontWeight.bold,

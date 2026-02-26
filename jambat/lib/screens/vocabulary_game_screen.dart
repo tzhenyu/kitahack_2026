@@ -5,7 +5,6 @@ import '../view_models/vocabulary_game_view_model.dart';
 import '../widgets/vocab_game_progress_widget.dart';
 import '../widgets/word_puzzle_widget.dart';
 import '../widgets/word_trace_widget.dart';
-import '../widgets/vocab_multiple_choice_widget.dart';
 import '../widgets/vocab_success_widget.dart';
 import '../widgets/vocab_failure_widget.dart';
 
@@ -220,8 +219,6 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
     switch (viewModel.currentPhase) {
       case GamePhase.tracing:
         return _buildTracingPhase(viewModel, currentWord);
-      case GamePhase.multipleChoice:
-        return _buildMultipleChoicePhase(viewModel, currentWord);
       default:
         return const Center(child: CircularProgressIndicator());
     }
@@ -232,20 +229,21 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0),
-            child: WordPuzzleWidget(
-              wordLength: currentWord.word.length,
-              hint: currentWord.definition,
-            ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24.0),
+            child: WordPuzzleWidget(),
           ),
-          const SizedBox(height: 32.0),
-          Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: WordTraceWidget(
-              word: currentWord.word,
-              onCoverageChanged: viewModel.updateTracingCoverage,
-              fontSize: 80.0,
+          const SizedBox(height: 24.0),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(24.0),
+              child: WordTraceWidget(
+                word: currentWord.word,
+                onCoverageChanged: viewModel.updateTracingCoverage,
+                fontSize: 80.0,
+                wordColor: Colors.black26,
+                showSolidWord: true,
+              ),
             ),
           ),
           const SizedBox(height: 16.0),
@@ -260,19 +258,6 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildMultipleChoicePhase(
-    VocabularyGameViewModel viewModel,
-    currentWord,
-  ) {
-    return Center(
-      child: VocabMultipleChoiceWidget(
-        targetWord: currentWord.word,
-        options: viewModel.multipleChoiceOptions,
-        onAnswerSelected: viewModel.submitTapAnswer,
       ),
     );
   }

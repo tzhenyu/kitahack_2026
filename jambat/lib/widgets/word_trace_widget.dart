@@ -1,23 +1,28 @@
 import 'package:flutter/material.dart';
 
 /// Widget for tracing dotted word outlines with finger.
-/// Calculates coverage percentage based on stroke proximity to letter outlines.
+/// Displays the target word prominently with dotted outlines for tracing.
+/// Similar to Writing Wizard - word and tracing are in the same layer.
 class WordTraceWidget extends StatefulWidget {
   final String word;
   final Function(double coveragePercentage) onCoverageChanged;
+  final Color wordColor;
   final Color dottedColor;
   final Color tracedColor;
   final Color strokeColor;
   final double fontSize;
+  final bool showSolidWord;
 
   const WordTraceWidget({
     super.key,
     required this.word,
     required this.onCoverageChanged,
+    this.wordColor = Colors.black26,
     this.dottedColor = Colors.grey,
     this.tracedColor = Colors.green,
     this.strokeColor = Colors.blue,
     this.fontSize = 80.0,
+    this.showSolidWord = true,
   });
 
   @override
@@ -101,10 +106,12 @@ class _WordTraceWidgetState extends State<WordTraceWidget> {
           strokePoints: _strokePoints,
           coveredRegions: _coveredRegions,
           totalRegions: _totalRegions,
+          wordColor: widget.wordColor,
           dottedColor: widget.dottedColor,
           tracedColor: widget.tracedColor,
           strokeColor: widget.strokeColor,
           fontSize: widget.fontSize,
+          showSolidWord: widget.showSolidWord,
         ),
         child: Container(width: double.infinity, height: 200),
       ),
@@ -112,31 +119,40 @@ class _WordTraceWidgetState extends State<WordTraceWidget> {
   }
 }
 
-/// CustomPainter for rendering dotted word outline and traced strokes.
+/// CustomPainter for rendering solid word, dotted outline, and traced strokes.
 class _WordTracePainter extends CustomPainter {
   final String word;
   final List<Offset> strokePoints;
   final Set<int> coveredRegions;
   final int totalRegions;
+  final Color wordColor;
   final Color dottedColor;
   final Color tracedColor;
   final Color strokeColor;
   final double fontSize;
+  final bool showSolidWord;
 
   _WordTracePainter({
     required this.word,
     required this.strokePoints,
     required this.coveredRegions,
     required this.totalRegions,
+    required this.wordColor,
     required this.dottedColor,
     required this.tracedColor,
     required this.strokeColor,
     required this.fontSize,
+    required this.showSolidWord,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Draw dotted word outline
+    // Draw solid word first (background)
+    if (showSolidWord) {
+      _drawSolidWord(canvas, size);
+    }
+
+    // Draw dotted word outline on top
     _drawDottedWord(canvas, size);
 
     // Draw traced regions overlay
@@ -144,6 +160,29 @@ class _WordTracePainter extends CustomPainter {
 
     // Draw finger stroke path
     _drawStrokePath(canvas);
+  }
+
+  void _drawSolidWord(Canvas canvas, Size size) {
+    final textStyle = TextStyle(
+      fontSize: fontSize,
+      fontWeight: FontWeight.bold,
+      color: wordColor,
+      letterSpacing: 4.0,
+    );
+
+    final textSpan = TextSpan(text: word.toUpperCase(), style: textStyle);
+    final textPainter = TextPainter(
+      text: textSpan,
+      textDirection: TextDirection.ltr,
+    );
+
+    textPainter.layout(minWidth: 0, maxWidth: size.width);
+
+    // Center the text
+    final xOffset = (size.width - textPainter.width) / 2;
+    final yOffset = (size.height - textPainter.height) / 2;
+
+    textPainter.paint(canvas, Offset(xOffset, yOffset));
   }
 
   void _drawDottedWord(Canvas canvas, Size size) {

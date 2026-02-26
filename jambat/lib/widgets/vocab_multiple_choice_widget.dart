@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+// DEPRECATED: Vocabulary game no longer uses multiple choice validation.
+// Tracing completion (≥60% coverage) is now sufficient for word success.
+// This widget is preserved for historical reference only.
+
 /// Widget for multiple choice word selection after tracing.
 /// Displays 3 options: 1 correct word + 2 distractors.
 class VocabMultipleChoiceWidget extends StatefulWidget {

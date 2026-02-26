@@ -7,8 +7,8 @@ import '../repositories/story_repository.dart';
 import '../services/logger_service.dart';
 import '../services/text_to_speech_service.dart';
 
-/// Game phases for trace + confirm vocabulary game.
-enum GamePhase { loading, tracing, multipleChoice, success, failure }
+/// Game phases for trace vocabulary game.
+enum GamePhase { loading, tracing, success, failure }
 
 /// ViewModel for the vocabulary trace + confirm game.
 ///
@@ -40,11 +40,6 @@ class VocabularyGameViewModel extends ChangeNotifier {
   double _tracingCoveragePercentage = 0.0;
   int _tracingDurationSeconds = 0;
   bool _tracingCompleted = false;
-
-  // Multiple choice state
-  List<String> _multipleChoiceOptions = [];
-  int _tapAnswerTimeSeconds = 0;
-  bool _tapAnswerCorrect = false;
 
   // Timer
   Timer? _timer;
@@ -82,8 +77,6 @@ class VocabularyGameViewModel extends ChangeNotifier {
   bool get isGameComplete => _isGameComplete;
   double get tracingCoveragePercentage => _tracingCoveragePercentage;
   bool get tracingCompleted => _tracingCompleted;
-  List<String> get multipleChoiceOptions =>
-      List.unmodifiable(_multipleChoiceOptions);
   List<VocabularyWord> get allWords => List.unmodifiable(_allWords);
 
   VocabularyWord? get currentWord =>
@@ -205,9 +198,6 @@ class VocabularyGameViewModel extends ChangeNotifier {
     _tracingCoveragePercentage = 0.0;
     _tracingDurationSeconds = 0;
     _tracingCompleted = false;
-    _tapAnswerTimeSeconds = 0;
-    _tapAnswerCorrect = false;
-    _multipleChoiceOptions = [];
     _currentPhase = GamePhase.tracing;
     _wordStartTime = DateTime.now();
 
@@ -273,19 +263,13 @@ class VocabularyGameViewModel extends ChangeNotifier {
         _handleWordFailure();
       }
     } else {
-      // Sufficient coverage, proceed to tap question
+      // Sufficient coverage, proceed to success
       Logger.info(
         'Tracing timeout with sufficient coverage: ${_tracingCoveragePercentage.toStringAsFixed(1)}%',
       );
       _tracingCompleted = true;
-      _transitionToMultipleChoice();
+      _onTracingSuccess();
     }
-  }
-
-  /// Show retry option when timer expires.
-  void _showRetryOption() {
-    _currentPhase = GamePhase.failure;
-    notifyListeners();
   }
 
   /// Move to next word or finish game.
@@ -321,94 +305,19 @@ class VocabularyGameViewModel extends ChangeNotifier {
         'Tracing completed: ${_tracingCoveragePercentage.toStringAsFixed(1)}% coverage in ${_tracingDurationSeconds}s',
       );
 
-      _transitionToMultipleChoice();
+      _onTracingSuccess();
     }
 
     notifyListeners();
   }
 
-  /// Transition from tracing to multiple choice phase.
-  void _transitionToMultipleChoice() {
+  /// Handle successful tracing completion.
+  void _onTracingSuccess() {
     _stopTimer();
-    _currentPhase = GamePhase.multipleChoice;
-    _multipleChoiceOptions = _generateMultipleChoiceOptions();
-    _wordStartTime = DateTime.now(); // Reset for tap timing
-
-    Logger.info(
-      'Transitioned to multiple choice with options: $_multipleChoiceOptions',
-    );
-    notifyListeners();
-  }
-
-  /// Generate 3 multiple choice options (1 correct + 2 distractors).
-  List<String> _generateMultipleChoiceOptions() {
-    final correctWord = currentWord?.word ?? '';
-    final options = <String>[correctWord];
-
-    // Get other words from session as distractors
-    final otherWords = _selectedWords
-        .where((w) => w.word != correctWord)
-        .map((w) => w.word)
-        .toList();
-
-    if (otherWords.length >= 2) {
-      otherWords.shuffle();
-      options.addAll(otherWords.take(2));
-    } else {
-      // Not enough words, generate phonetic variations
-      while (options.length < 3) {
-        options.add(_generateDistractor(correctWord));
-      }
-    }
-
-    options.shuffle();
-    return options;
-  }
-
-  /// Generate a phonetically similar distractor word.
-  String _generateDistractor(String word) {
-    // Simple distractor generation - replace one letter
-    if (word.isEmpty) return 'word';
-
-    final chars = word.split('');
-    final index = Random().nextInt(chars.length);
-    final replacements = 'abcdefghijklmnopqrstuvwxyz'.split('');
-    replacements.shuffle();
-
-    chars[index] = replacements.first;
-    return chars.join('');
-  }
-
-  /// Submit tap answer from multiple choice.
-  /// Called by VocabMultipleChoiceWidget when user taps an option.
-  Future<void> submitTapAnswer(String selectedWord, bool isCorrect) async {
-    _tapAnswerTimeSeconds = _wordStartTime != null
-        ? DateTime.now().difference(_wordStartTime!).inSeconds
-        : 0;
-    _tapAnswerCorrect = isCorrect;
-
-    final totalTimeTaken = _tracingDurationSeconds + _tapAnswerTimeSeconds;
-
-    Logger.info(
-      'Tap answer: "$selectedWord" (correct: $isCorrect, tap time: ${_tapAnswerTimeSeconds}s)',
-    );
-
-    if (isCorrect) {
-      _handleWordSuccess(totalTimeTaken);
-    } else {
-      if (canRetry) {
-        _currentPhase = GamePhase.failure;
-        notifyListeners();
-      } else {
-        _handleWordFailure(totalTimeTaken);
-      }
-    }
-  }
-
-  /// Handle successful word completion.
-  void _handleWordSuccess(int totalTimeTaken) {
     _correctAnswers++;
     _consecutiveSuccesses++;
+
+    final totalTimeTaken = _tracingDurationSeconds;
 
     _wordsMetrics.add({
       'word': currentWord?.word ?? '',
@@ -416,19 +325,17 @@ class VocabularyGameViewModel extends ChangeNotifier {
       'time_taken_seconds': totalTimeTaken,
       'tracing_completion_percentage': _tracingCoveragePercentage,
       'tracing_duration_seconds': _tracingDurationSeconds,
-      'tap_answer_correct': _tapAnswerCorrect,
-      'tap_answer_time_seconds': _tapAnswerTimeSeconds,
       'difficulty_level': _currentDifficultyLevel,
       'retry_count': _currentRetryCount,
       'attempt_number': _currentWordIndex + 1,
     });
 
-    Logger.success('Word completed: ${currentWord?.word}');
+    Logger.success('Word traced successfully: ${currentWord?.word}');
 
     // Check for difficulty progression
     _checkDifficultyProgression();
 
-    // Show definition
+    // Show success overlay
     _currentPhase = GamePhase.success;
     notifyListeners();
 
@@ -455,8 +362,6 @@ class VocabularyGameViewModel extends ChangeNotifier {
       'time_taken_seconds': timeTaken,
       'tracing_completion_percentage': _tracingCoveragePercentage,
       'tracing_duration_seconds': _tracingDurationSeconds,
-      'tap_answer_correct': _tapAnswerCorrect,
-      'tap_answer_time_seconds': _tapAnswerTimeSeconds,
       'difficulty_level': _currentDifficultyLevel,
       'retry_count': _currentRetryCount,
       'attempt_number': _currentWordIndex + 1,
@@ -487,9 +392,6 @@ class VocabularyGameViewModel extends ChangeNotifier {
     _tracingCoveragePercentage = 0.0;
     _tracingDurationSeconds = 0;
     _tracingCompleted = false;
-    _tapAnswerTimeSeconds = 0;
-    _tapAnswerCorrect = false;
-    _multipleChoiceOptions = [];
     _currentPhase = GamePhase.tracing;
 
     Logger.info('Retry requested for word: ${currentWord?.word}');
