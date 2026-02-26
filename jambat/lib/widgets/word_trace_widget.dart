@@ -239,7 +239,7 @@ class _WordTracePainter extends CustomPainter {
     double height,
   ) {
     final paint = Paint()
-      ..color = dottedColor
+      ..color = dottedColor.withOpacity(0.05)
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.fill;
 
