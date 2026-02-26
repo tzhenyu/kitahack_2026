@@ -12,6 +12,7 @@ abstract class ChatRepository {
     String userText,
     List<ChatMessage> history, {
     Uint8List? imageBytes,
+    String? deviceCountry,
   });
 
   /// Persists [prefs] onto the child document in Firestore, merging only
@@ -40,7 +41,13 @@ class GeminiChatRepository implements ChatRepository {
     String userText,
     List<ChatMessage> history, {
     Uint8List? imageBytes,
-  }) => _chatService.sendMessage(userText, history, imageBytes: imageBytes);
+    String? deviceCountry,
+  }) => _chatService.sendMessage(
+        userText,
+        history,
+        imageBytes: imageBytes,
+        deviceCountry: deviceCountry,
+      );
 
   @override
   Future<void> savePreferences(

@@ -8,6 +8,7 @@ class ChildProfile {
   final String? motherTongue;
   final List<String>? values;
   final Map<String, dynamic>? tripContext;
+  final String? deviceCountry;
   final DateTime? createdAt;
   final bool? isActive;
 
@@ -23,6 +24,7 @@ class ChildProfile {
     this.motherTongue,
     this.values,
     this.tripContext,
+    this.deviceCountry,
     this.createdAt,
     this.isActive,
     this.vocabGameDifficulty,
@@ -39,6 +41,7 @@ class ChildProfile {
         values: map['values'] == null
             ? null
             : List<String>.from(map['values'] as List),
+        deviceCountry: map['device_country'] as String?,
         tripContext: map['trip_context'] as Map<String, dynamic>?,
         createdAt: _parseDateField(map['created_at']),
         isActive: map['is_active'] as bool?,
@@ -54,6 +57,7 @@ class ChildProfile {
     if (motherTongue != null) 'mother_tongue': motherTongue,
     if (values != null) 'values': values,
     if (tripContext != null) 'trip_context': tripContext,
+    if (deviceCountry != null) 'device_country': deviceCountry,
     if (createdAt != null) 'created_at': Timestamp.fromDate(createdAt!),
     if (isActive != null) 'is_active': isActive,
     if (vocabGameDifficulty != null)

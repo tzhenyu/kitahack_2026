@@ -119,8 +119,14 @@ MANDATORY RULES — violating any of these is not allowed:
     String userText,
     List<ChatMessage> history, {
     Uint8List? imageBytes,
+    String? deviceCountry,
   }) async {
-    return _sendMessageWithRetry(userText, history, imageBytes: imageBytes);
+    return _sendMessageWithRetry(
+      userText,
+      history,
+      imageBytes: imageBytes,
+      deviceCountry: deviceCountry,
+    );
   }
 
   /// Internal method with exponential backoff retry for rate limits.
@@ -129,6 +135,7 @@ MANDATORY RULES — violating any of these is not allowed:
     List<ChatMessage> history, {
     Uint8List? imageBytes,
     int retryCount = 0,
+    String? deviceCountry,
   }) async {
     // Apply global rate limiting to prevent quota exceeded
     return geminiRateLimiter.execute(
@@ -137,6 +144,7 @@ MANDATORY RULES — violating any of these is not allowed:
         history,
         imageBytes: imageBytes,
         retryCount: retryCount,
+        deviceCountry: deviceCountry,
       ),
     );
   }
@@ -147,6 +155,7 @@ MANDATORY RULES — violating any of these is not allowed:
     List<ChatMessage> history, {
     Uint8List? imageBytes,
     int retryCount = 0,
+    String? deviceCountry,
   }) async {
     // Build parts for the current user turn.
     final currentParts = <Map<String, dynamic>>[];
@@ -169,11 +178,19 @@ MANDATORY RULES — violating any of these is not allowed:
       {'role': 'user', 'parts': currentParts},
     ];
 
+    // Build system parts dynamically so we can include device country context
+    final systemParts = [
+      {'text': _systemInstruction},
+    ];
+    if (deviceCountry != null && deviceCountry.isNotEmpty) {
+      systemParts.add({
+        'text': 'Device country: $deviceCountry. Use this to localise examples and cultural references.',
+      });
+    }
+
     final body = jsonEncode({
       'system_instruction': {
-        'parts': [
-          {'text': _systemInstruction},
-        ],
+        'parts': systemParts,
       },
       'contents': contents,
       'tools': [
