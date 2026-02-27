@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
 /// Number of horizontal cells per letter for coverage tracking.
-const int _kCols = 10;
+const int _kCols = 5;
 
 /// Number of vertical cells per letter for coverage tracking.
-const int _kRows = 5;
+const int _kRows = 3;
 
 /// Total cells per letter (2-D grid).
-const int _kCellsPerLetter = _kCols * _kRows; // 50
+const int _kCellsPerLetter = _kCols * _kRows; // 15
 
 /// Widget for tracing word outlines with a finger.
 ///
@@ -97,8 +97,16 @@ class _WordTraceWidgetState extends State<WordTraceWidget> {
         final row = ((point.dy - rect.top) / rect.height * _kRows)
             .floor()
             .clamp(0, _kRows - 1);
-        final cellId = li * _kCellsPerLetter + row * _kCols + col;
-        if (_coveredRegions.add(cellId)) changed = true;
+        // Mark the touched cell and its immediate neighbours (simulates
+        // finger width so a single stroke through a letter covers it well).
+        for (int dr = -1; dr <= 1; dr++) {
+          for (int dc = -1; dc <= 1; dc++) {
+            final nc = (col + dc).clamp(0, _kCols - 1);
+            final nr = (row + dr).clamp(0, _kRows - 1);
+            final cellId = li * _kCellsPerLetter + nr * _kCols + nc;
+            if (_coveredRegions.add(cellId)) changed = true;
+          }
+        }
         break; // A point can only be inside one letter at a time.
       }
     }
@@ -136,14 +144,12 @@ class _WordTraceWidgetState extends State<WordTraceWidget> {
       );
       if (boxes.isNotEmpty) {
         final box = boxes.first;
-        rects.add(
-          Rect.fromLTRB(
-            box.left + xOffset,
-            box.top + yOffset,
-            box.right + xOffset,
-            box.bottom + yOffset,
-          ),
-        );
+        rects.add(Rect.fromLTRB(
+          box.left + xOffset,
+          box.top + yOffset,
+          box.right + xOffset,
+          box.bottom + yOffset,
+        ));
       } else {
         // Fallback: zero-size rect so coverage logic skips the character.
         rects.add(Rect.zero);
@@ -213,10 +219,10 @@ class _WordTracePainter extends CustomPainter {
   });
 
   TextStyle get _style => TextStyle(
-    fontSize: fontSize,
-    fontWeight: FontWeight.bold,
-    letterSpacing: 4.0,
-  );
+        fontSize: fontSize,
+        fontWeight: FontWeight.bold,
+        letterSpacing: 4.0,
+      );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -250,14 +256,12 @@ class _WordTracePainter extends CustomPainter {
       );
       if (boxes.isNotEmpty) {
         final b = boxes.first;
-        rects.add(
-          Rect.fromLTRB(
-            b.left + xOffset,
-            b.top + yOffset,
-            b.right + xOffset,
-            b.bottom + yOffset,
-          ),
-        );
+        rects.add(Rect.fromLTRB(
+          b.left + xOffset,
+          b.top + yOffset,
+          b.right + xOffset,
+          b.bottom + yOffset,
+        ));
       } else {
         rects.add(Rect.zero);
       }
@@ -268,9 +272,7 @@ class _WordTracePainter extends CustomPainter {
   void _drawSolidWord(Canvas canvas, Size size) {
     final painter = TextPainter(
       text: TextSpan(
-        text: word.toUpperCase(),
-        style: _style.copyWith(color: wordColor),
-      ),
+          text: word.toUpperCase(), style: _style.copyWith(color: wordColor)),
       textDirection: TextDirection.ltr,
     );
     painter.layout(minWidth: 0, maxWidth: size.width);
@@ -367,7 +369,12 @@ class _WordTracePainter extends CustomPainter {
             (stroke[i].dx + stroke[i + 1].dx) / 2,
             (stroke[i].dy + stroke[i + 1].dy) / 2,
           );
-          path.quadraticBezierTo(stroke[i].dx, stroke[i].dy, mid.dx, mid.dy);
+          path.quadraticBezierTo(
+            stroke[i].dx,
+            stroke[i].dy,
+            mid.dx,
+            mid.dy,
+          );
         } else {
           path.lineTo(stroke[i].dx, stroke[i].dy);
         }

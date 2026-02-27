@@ -255,7 +255,7 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
             style: TextStyle(
               fontSize: 18.0,
               fontWeight: FontWeight.bold,
-              color: viewModel.tracingCoveragePercentage >= 60.0
+              color: viewModel.tracingCoveragePercentage >= 95.0
                   ? Colors.green
                   : Colors.grey[600],
             ),

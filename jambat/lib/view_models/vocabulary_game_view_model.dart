@@ -249,7 +249,7 @@ class VocabularyGameViewModel extends ChangeNotifier {
   void _handleTracingTimeout() {
     _tracingDurationSeconds = _getTimerDuration(_currentDifficultyLevel);
 
-    if (_tracingCoveragePercentage < 60.0) {
+    if (_tracingCoveragePercentage < 95.0) {
       // Insufficient coverage = failed attempt
       Logger.info(
         'Tracing timeout with insufficient coverage: ${_tracingCoveragePercentage.toStringAsFixed(1)}%',
@@ -292,8 +292,8 @@ class VocabularyGameViewModel extends ChangeNotifier {
   void updateTracingCoverage(double percentage) {
     _tracingCoveragePercentage = percentage;
 
-    // Auto-advance when 60% coverage reached
-    if (percentage >= 60.0 &&
+    // Auto-advance when 95% coverage reached
+    if (percentage >= 95.0 &&
         !_tracingCompleted &&
         _currentPhase == GamePhase.tracing) {
       _tracingCompleted = true;
