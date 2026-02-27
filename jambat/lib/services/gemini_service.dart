@@ -310,45 +310,49 @@ class GenerativeAIService {
   /// Generate images in parallel using multiple API keys for speed.
   ///
   /// Splits pages into 2 batches and processes them concurrently using
-  /// different API keys for parallelization. Returns images in page order.
+  /// different API keys for parallelization. Uses full narrative text to ensure
+  /// images match the story content, not just outline summaries.
+  /// Returns images in page order.
   Future<List<String?>> generateStoryImagesParallel(
     StoryOutline outline,
+    StoryModel narrative,
   ) async {
     try {
-      Logger.info('Preparing parallel image generation...');
+      Logger.info('Preparing parallel image generation with full narrative context...');
 
-      // Extract image descriptions in page order
-      final sortedPages = List<OutlinePage>.from(outline.pages)
+      // Sort outline and narrative pages by page number
+      final sortedOutlinePages = List<OutlinePage>.from(outline.pages)
+        ..sort((a, b) => a.pageNumber.compareTo(b.pageNumber));
+      final sortedNarrativePages = List<StoryPage>.from(narrative.pages)
         ..sort((a, b) => a.pageNumber.compareTo(b.pageNumber));
 
-      final descriptions = sortedPages.map((p) => p.imageDescription).toList();
-
-      // Validate page order
-      for (int i = 0; i < sortedPages.length; i++) {
-        if (sortedPages[i].pageNumber != i + 1) {
-          Logger.warning(
-            'Page number mismatch at index $i: expected ${i + 1}, got ${sortedPages[i].pageNumber}',
-          );
-        }
+      // Validate page count match
+      if (sortedOutlinePages.length != sortedNarrativePages.length) {
+        Logger.warning(
+          'Page count mismatch: outline has ${sortedOutlinePages.length} pages, narrative has ${sortedNarrativePages.length} pages',
+        );
       }
 
       // Split into 2 batches
-      final midpoint = (descriptions.length / 2).ceil();
+      final pageCount = sortedOutlinePages.length;
+      final midpoint = (pageCount / 2).ceil();
       Logger.info(
-        'Splitting ${descriptions.length} pages into 2 batches: Batch 1 ($midpoint pages), Batch 2 (${descriptions.length - midpoint} pages)',
+        'Splitting $pageCount pages into 2 batches: Batch 1 ($midpoint pages), Batch 2 (${pageCount - midpoint} pages)',
       );
 
-      // Generate batches in parallel
+      // Generate batches in parallel - pass both outline and narrative pages
       final results = await Future.wait([
         _generateImageBatch(
-          descriptions.sublist(0, midpoint),
+          sortedOutlinePages.sublist(0, midpoint),
+          sortedNarrativePages.sublist(0, midpoint),
           _imageApiKeys[0],
           startPageNumber: 1,
           batchName: 'Batch 1',
           outline: outline,
         ),
         _generateImageBatch(
-          descriptions.sublist(midpoint),
+          sortedOutlinePages.sublist(midpoint),
+          sortedNarrativePages.sublist(midpoint),
           _imageApiKeys.length > 1 ? _imageApiKeys[1] : _imageApiKeys[0],
           startPageNumber: midpoint + 1,
           batchName: 'Batch 2',
@@ -359,9 +363,9 @@ class GenerativeAIService {
       // Combine results preserving order
       final imageUrls = [...results[0], ...results[1]];
 
-      if (imageUrls.length != descriptions.length) {
+      if (imageUrls.length != pageCount) {
         Logger.warning(
-          'Image count mismatch: expected ${descriptions.length}, got ${imageUrls.length}',
+          'Image count mismatch: expected $pageCount, got ${imageUrls.length}',
         );
       }
 
@@ -378,9 +382,11 @@ class GenerativeAIService {
   /// Generate a batch of images sequentially within this batch.
   ///
   /// Processes images one at a time to preserve order within the batch.
-  /// Results are returned in the same order as input descriptions.
+  /// Uses both outline pages (for structure) and narrative pages (for actual content).
+  /// Results are returned in the same order as input pages.
   Future<List<String?>> _generateImageBatch(
-    List<String> descriptions,
+    List<OutlinePage> outlinePages,
+    List<StoryPage> narrativePages,
     String apiKey, {
     required int startPageNumber,
     required String batchName,
@@ -388,16 +394,26 @@ class GenerativeAIService {
   }) async {
     try {
       Logger.info(
-        '$batchName: Starting generation of ${descriptions.length} images...',
+        '$batchName: Starting generation of ${outlinePages.length} images with narrative context...',
       );
 
       final results = <String?>[];
 
-      for (int i = 0; i < descriptions.length; i++) {
+      for (int i = 0; i < outlinePages.length; i++) {
         final pageNumber = startPageNumber + i;
         try {
+          final outlinePage = outlinePages[i];
+          final narrativePage = i < narrativePages.length ? narrativePages[i] : null;
+          
+          if (narrativePage == null) {
+            Logger.warning('$batchName: Page $pageNumber has no narrative text - skipping');
+            results.add(null);
+            continue;
+          }
+          
           final prompt = _buildConsistentImagePrompt(
-            descriptions[i],
+            narrativePage,
+            outlinePage,
             outline,
             pageNumber,
           );
@@ -420,12 +436,12 @@ class GenerativeAIService {
       }
 
       Logger.info(
-        '$batchName: Complete (${results.where((r) => r != null).length}/${descriptions.length} successful)',
+        '$batchName: Complete (${results.where((r) => r != null).length}/${outlinePages.length} successful)',
       );
       return results;
     } catch (e) {
       Logger.error('$batchName: Batch processing failed: $e');
-      return List<String?>.filled(descriptions.length, null);
+      return List<String?>.filled(outlinePages.length, null);
     }
   }
 
@@ -484,33 +500,44 @@ class GenerativeAIService {
   }
 
   /// Build a prompt optimized for Imagen 4.0 with character consistency.
+  /// Uses full narrative text instead of outline summary for accurate scene rendering.
   String _buildConsistentImagePrompt(
-    String sceneDescription,
+    StoryPage narrativePage,
+    OutlinePage outlinePage,
     StoryOutline outline,
     int pageNumber,
   ) {
     final characterBlock = outline.characters
-        .map((c) => '${c.name}: ${c.appearance}')
+        .map((c) => '${c.name}: ${c.appearance}, ${c.personality}')
         .join('\n');
 
     return '''${outline.artStyleInstruction}
 
-CHARACTERS (maintain identical appearance):
+CHARACTERS (maintain identical appearance across all pages):
 $characterBlock
 
 COLOR PALETTE: ${outline.colorPalette}
 
-PAGE $pageNumber SCENE:
-$sceneDescription
+PAGE $pageNumber NARRATIVE:
+${narrativePage.text}
+
+SCENE CONTEXT:
+${outlinePage.sceneContext}
+
+PAGE SUMMARY:
+${outlinePage.summary}
 
 VISUAL SEED: ${outline.visualSeed}
 
 REQUIREMENTS:
+- Illustration MUST directly depict the narrative scene described above
 - Render characters with EXACT same appearance as all previous scenes
-- Consistent art style and color palette throughout
+- Include specific actions, emotions, and objects mentioned in the narrative
+- Setting, mood, and colors MUST match the scene and narrative
+- Consistent art style and color palette throughout the entire story
 - High-quality children's book illustration style
 - Appropriate for ages 3-8
-- Clear, engaging visual narrative
+- Clear, engaging visual narrative that advances the story
 - No text or letters in image
 - Landscape composition (16:9 aspect ratio)
 ''';
