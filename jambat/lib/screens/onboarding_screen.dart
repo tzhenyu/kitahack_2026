@@ -35,10 +35,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ).showSnackBar(const SnackBar(content: Text('Child name required')));
       return;
     }
+    if (_dobCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Date of birth required')));
+      return;
+    }
     setState(() => _saving = true);
     final profile = ChildProfile(
       name: name,
-      dob: _dobCtrl.text.isEmpty ? null : DateTime.tryParse(_dobCtrl.text),
+      dob: DateTime.tryParse(_dobCtrl.text.trim()),
       motherTongue: _motherTongueCtrl.text.trim().isEmpty
           ? null
           : _motherTongueCtrl.text.trim(),
@@ -92,7 +98,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             TextField(
               controller: _dobCtrl,
-              decoration: const InputDecoration(labelText: 'DOB (YYYY-MM-DD)'),
+              decoration: const InputDecoration(labelText: 'Date of Birth (YYYY-MM-DD) *'),
             ),
             TextField(
               controller: _motherTongueCtrl,

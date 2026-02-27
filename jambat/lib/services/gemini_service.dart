@@ -578,8 +578,49 @@ IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair
 Generate the story outline now.''';
   }
 
-  /// Build the prompt for narrative expansion
+  // ─── Age group helpers ────────────────────────────────────────────────────
+
+  /// Calculate the child's current age in whole years from their date of birth.
+  ///
+  /// Returns null when [dob] is null.
+  int? _calculateAge(DateTime? dob) {
+    if (dob == null) return null;
+    return DateTime.now().difference(dob).inDays ~/ 365;
+  }
+
+  /// Resolve the age group string used to select the narrative prompt variant.
+  ///
+  /// Returns `'toddler'` for ages under 5 (or when DOB is unavailable) and
+  /// `'early_childhood'` for ages 5 and above.
+  String _extractAgeGroup(GamePreferences preferences) {
+    final age = _calculateAge(preferences.dob);
+    if (age == null || age < 5) return 'toddler';
+    return 'early_childhood';
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /// Build the prompt for narrative expansion.
+  ///
+  /// Dispatches to the appropriate age-group variant based on the child's DOB
+  /// stored in [preferences].
   String _buildNarrativePrompt(
+    StoryOutline outline,
+    GamePreferences preferences,
+  ) {
+    final ageGroup = _extractAgeGroup(preferences);
+    Logger.info('Narrative prompt: age group = $ageGroup');
+    if (ageGroup == 'toddler') {
+      return _buildNarrativePromptForToddlers(outline, preferences);
+    }
+    return _buildNarrativePromptForEarlyChildhood(outline, preferences);
+  }
+
+  /// Narrative prompt for toddlers (ages 2–4).
+  ///
+  /// Uses very short sentences, repetitive patterns, and simple concepts.
+  /// Requests 20–40 words per page and limits vocabulary to 3–5 easy words.
+  String _buildNarrativePromptForToddlers(
     StoryOutline outline,
     GamePreferences preferences,
   ) {
@@ -591,7 +632,55 @@ Generate the story outline now.''';
         .map((p) => 'Page ${p.pageNumber}: ${p.summary}')
         .join('\n');
 
-    return '''Expand this story outline into full narrative text.
+    return '''Expand this story outline into a simple picture-book narrative for toddlers (ages 2-4).
+
+OUTLINE:
+Title: ${outline.title}
+Description: ${outline.description}
+
+CHARACTERS (maintain these exactly):
+$characterBlock
+
+PAGES TO EXPAND:
+$pageSummaries
+
+INSTRUCTIONS:
+1. Write 20-40 words per page only — short and sweet
+2. Use very short sentences of 3-5 words each
+3. Repeat key words and phrases across pages to build familiarity
+4. Focus on concrete, familiar concepts: colors, animals, simple emotions, basic actions
+5. Language: ${preferences.motherTongue}
+6. Make it playful, warm, and reassuring
+7. Build toward a simple lesson about ${preferences.values?.join(", ") ?? "kindness"}
+8. Extract 3-5 vocabulary words from the story for learning
+
+VOCABULARY EXTRACTION CRITERIA:
+- Select only simple, concrete nouns or basic verbs (e.g., jump, red, bird)
+- Easy level only: 4-6 characters (level 1)
+- Exclude common words (the, and, is, a, etc.)
+- Provide a very simple definition in ${preferences.motherTongue}
+- Use the exact sentence from the story text as the example
+
+Expand the story now.''';
+  }
+
+  /// Narrative prompt for early childhood (ages 5–7).
+  ///
+  /// Uses richer language, fuller sentences, and a wider vocabulary range.
+  /// Requests 50–100 words per page and vocabulary across all difficulty tiers.
+  String _buildNarrativePromptForEarlyChildhood(
+    StoryOutline outline,
+    GamePreferences preferences,
+  ) {
+    final characterBlock = outline.characters
+        .map((c) => '${c.name}: ${c.appearance}, ${c.personality}')
+        .join('\n');
+
+    final pageSummaries = outline.pages
+        .map((p) => 'Page ${p.pageNumber}: ${p.summary}')
+        .join('\n');
+
+    return '''Expand this story outline into full narrative text for early readers (ages 5-7).
 
 OUTLINE:
 Title: ${outline.title}
@@ -607,7 +696,7 @@ INSTRUCTIONS:
 1. Expand each page summary to 50-100 words of engaging narrative
 2. Use character names and traits consistently
 3. Language: ${preferences.motherTongue}
-4. Keep age-appropriate and fun
+4. Keep age-appropriate (5-7 years) and fun
 5. Create smooth transitions between pages
 6. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
 7. Extract 8-12 vocabulary words from the story for learning
