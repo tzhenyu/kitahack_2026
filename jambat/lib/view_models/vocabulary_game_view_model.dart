@@ -96,13 +96,13 @@ class VocabularyGameViewModel extends ChangeNotifier {
   int _getTimerDuration(int difficultyLevel) {
     switch (difficultyLevel) {
       case 1:
-        return 30; // Easy
+        return 60; // Easy
       case 2:
-        return 20; // Medium
+        return 40; // Medium
       case 3:
-        return 10; // Hard
+        return 20; // Hard
       default:
-        return 20;
+        return 40;
     }
   }
 

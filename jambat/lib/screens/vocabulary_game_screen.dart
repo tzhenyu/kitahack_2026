@@ -238,6 +238,9 @@ class _VocabularyGameScreenState extends State<VocabularyGameScreen> {
             child: Padding(
               padding: const EdgeInsets.all(24.0),
               child: WordTraceWidget(
+                // ValueKey causes Flutter to create a fresh widget instance
+                // (clearing strokes and coverage) whenever the target word changes.
+                key: ValueKey(currentWord.word),
                 word: currentWord.word,
                 onCoverageChanged: viewModel.updateTracingCoverage,
                 fontSize: 80.0,
