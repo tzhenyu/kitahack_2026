@@ -513,39 +513,61 @@ class GenerativeAIService {
     StoryOutline outline,
     int pageNumber,
   ) {
-    final characterBlock = outline.characters
-        .map((c) => '${c.name}: ${c.appearance}, ${c.personality}')
-        .join('\n');
+    // ALL characters with full descriptions (for neural consistency)
+    final allCharactersBlock = outline.characters
+        .map((c) => '''${c.name}:
+  - Appearance: ${c.appearance}
+  - Personality: ${c.personality}
+  - Role: ${c.role}''')
+        .join('\n\n');
+
+    // Find which characters appear in this narrative
+    final narrativeText = narrativePage.text.toLowerCase();
+    final charactersOnThisPage = outline.characters
+        .where((c) => narrativeText.contains(c.name.toLowerCase()))
+        .toList();
+
+    final featuredCharactersBlock = charactersOnThisPage.isEmpty
+        ? 'All characters as they appear in the narrative'
+        : charactersOnThisPage
+            .map((c) => '- ${c.name}: ${c.appearance}')
+            .join('\n');
 
     return '''${outline.artStyleInstruction}
 
-CHARACTERS (maintain identical appearance across all pages):
-$characterBlock
+=== STORY UNIVERSE ===
+All characters introduced in this story (maintain their appearance consistently):
+$allCharactersBlock
 
-COLOR PALETTE: ${outline.colorPalette}
+=== THIS PAGE (PAGE $pageNumber) ===
+NARRATIVE TEXT (what is happening):
+"${narrativePage.text}"
 
-PAGE $pageNumber NARRATIVE:
-${narrativePage.text}
+FEATURED CHARACTERS ON THIS PAGE:
+$featuredCharactersBlock
 
-SCENE CONTEXT:
+SCENE CONTEXT & ATMOSPHERE:
 ${outlinePage.sceneContext}
 
-PAGE SUMMARY:
+PAGE FOCUS/SUMMARY:
 ${outlinePage.summary}
 
-VISUAL SEED: ${outline.visualSeed}
+VISUAL STYLE SEED: ${outline.visualSeed}
 
-REQUIREMENTS:
-- Illustration MUST directly depict the narrative scene described above
-- Render characters with EXACT same appearance as all previous scenes
-- Include specific actions, emotions, and objects mentioned in the narrative
-- Setting, mood, and colors MUST match the scene and narrative
-- Consistent art style and color palette throughout the entire story
-- High-quality children's book illustration style
-- Appropriate for ages 3-8
-- Clear, engaging visual narrative that advances the story
-- No text or letters in image
-- Landscape composition (16:9 aspect ratio)
+=== CRITICAL INSTRUCTIONS ===
+1. NARRATIVE FIRST: Illustrate EXACTLY what is described in the narrative text above
+2. CHARACTER CONSISTENCY: Each character MUST look identical to how they appeared on all previous pages
+3. CHARACTER INTERACTIONS: Show characters actively engaging as described in the narrative
+   - Their emotions and body language MUST match their actions in the text
+   - If two characters interact (e.g., "Kiko hugs Putri"), show that embrace/interaction clearly
+4. MESSAGE CLARITY: The visual narrative should be 100% clear to a child - what's happening, who's involved, what emotion/action
+5. SINGLE SCENE: Show ONE clear moment in time from this narrative, not multiple moments
+6. OBJECT & ACTION ACCURACY: Include all objects, animals, or actions mentioned in the narrative
+7. DO NOT INCLUDE: Characters not mentioned in the narrative, dialogue text, letters, or numbers
+8. COMPOSITION: Landscape (16:9 aspect ratio), children's book illustration style, ages 3-8 appropriate
+9. COLOR PALETTE: ${outline.colorPalette}
+
+REMINDER: If a character is NOT mentioned in the narrative above, DO NOT render them on this page.
 ''';
   }
 
