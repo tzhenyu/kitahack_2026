@@ -8,6 +8,7 @@ import '../models/child_profile.dart';
 import '../view_models/login_view_model.dart';
 import '../screens/game_summary_screen.dart';
 import '../screens/chat_screen.dart';
+import '../theme/app_colors.dart';
 
 class ParentHome extends StatefulWidget {
   const ParentHome({super.key});
@@ -74,8 +75,19 @@ class _ParentHomeState extends State<ParentHome> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('Parent Home'),
+        title: const Text(
+          'Jambat',
+          style: TextStyle(
+            color: AppColors.skyNightNavy,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: true,
+        iconTheme: const IconThemeData(color: AppColors.skyNightNavy),
         actions: [
           IconButton(
             icon: const Icon(Icons.logout),
@@ -90,71 +102,240 @@ class _ParentHomeState extends State<ParentHome> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Parent Dashboard',
-              style: TextStyle(fontSize: 24.0, fontWeight: FontWeight.bold),
+      body: Container(
+        decoration: const BoxDecoration(gradient: AppColors.skyGradient),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 24.0,
+              vertical: 16.0,
             ),
-            const SizedBox(height: 16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ── Header ──
+                const Text(
+                  'Parent Dashboard',
+                  style: TextStyle(
+                    fontSize: 26.0,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.skyNightNavy,
+                  ),
+                ),
+                const SizedBox(height: 4.0),
+                const Text(
+                  'Manage your children\'s growth and activities.',
+                  style: TextStyle(
+                    fontSize: 14.0,
+                    color: AppColors.skyTwilight,
+                  ),
+                ),
+                const SizedBox(height: 20.0),
 
-            // Children Summary Cards Section
-            if (_children.isNotEmpty)
-              Column(
+                // ── Children Section ──
+                if (_children.isEmpty)
+                  // Compact empty-state card
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 28.0,
+                      horizontal: 20.0,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.skyCloud,
+                      borderRadius: BorderRadius.circular(20.0),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.skyNightNavy.withValues(alpha: 0.06),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.child_friendly_rounded,
+                          size: 48,
+                          color: AppColors.skyDayBlue.withValues(alpha: 0.6),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'No children profiles yet',
+                          style: TextStyle(
+                            fontSize: 16.0,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.skyNightNavy,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: () =>
+                              Navigator.pushNamed(context, '/onboarding'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.skyNightNavy,
+                            side: const BorderSide(color: AppColors.skyDayBlue),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 10,
+                            ),
+                          ),
+                          child: const Text('Add Your First Child'),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Your Children',
+                        style: TextStyle(
+                          fontSize: 18.0,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.skyNightNavy,
+                        ),
+                      ),
+                      const SizedBox(height: 12.0),
+                      ..._children.map((child) => _buildChildCard(child)),
+                    ],
+                  ),
+
+                const SizedBox(height: 24.0),
+
+                // ── Quick Actions ──
+                const Text(
+                  'Quick Actions',
+                  style: TextStyle(
+                    fontSize: 18.0,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.skyNightNavy,
+                  ),
+                ),
+                const SizedBox(height: 12.0),
+                _buildActionTile(
+                  icon: Icons.lock_outline,
+                  iconColor: AppColors.skyDayBlue,
+                  title: 'Set Parent PIN',
+                  subtitle: 'Secure your switch to parent mode',
+                  onPressed: () => Navigator.pushNamed(context, '/pin_setup'),
+                ),
+                const SizedBox(height: 10.0),
+                _buildActionTile(
+                  icon: Icons.person_add_alt,
+                  iconColor: AppColors.skySuccess,
+                  title: 'Add Child Profile',
+                  subtitle: 'Register a new child to track',
+                  onPressed: () => Navigator.pushNamed(context, '/onboarding'),
+                ),
+                const SizedBox(height: 10.0),
+                _buildActionTile(
+                  icon: Icons.child_care,
+                  iconColor: AppColors.skyLavender,
+                  title: 'Switch to Child Mode',
+                  subtitle: 'Start activities for your children',
+                  onPressed: () async {
+                    // persist last_mode = 'child' before navigating
+                    final auth = AuthService();
+                    final user = auth.currentUser;
+                    final navigator = Navigator.of(context);
+                    if (user != null) {
+                      final fs = FirestoreService();
+                      await fs.setAppConfig(
+                        user.uid,
+                        AppConfig(
+                          lastMode: 'child',
+                          isNewUser: null,
+                          accountCreatedAt: null,
+                        ),
+                      );
+                    }
+                    navigator.pushNamed('/select_child');
+                  },
+                ),
+                const SizedBox(height: 10.0),
+                _buildActionTile(
+                  icon: Icons.device_hub_rounded,
+                  iconColor: AppColors.skyDusk,
+                  title: 'Detach Device',
+                  subtitle: 'Unlink this device from the account',
+                  onPressed: () => Navigator.pushNamed(context, '/detach'),
+                ),
+                const SizedBox(height: 24.0),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionTile({
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    required VoidCallback onPressed,
+  }) {
+    return InkWell(
+      onTap: onPressed,
+      borderRadius: BorderRadius.circular(16.0),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
+        decoration: BoxDecoration(
+          color: AppColors.skyCloud,
+          borderRadius: BorderRadius.circular(16.0),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.skyNightNavy.withValues(alpha: 0.05),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Center(child: Icon(icon, color: iconColor, size: 22)),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Your Children',
-                    style: TextStyle(
-                      fontSize: 18.0,
-                      fontWeight: FontWeight.bold,
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.skyNightNavy,
                     ),
                   ),
-                  const SizedBox(height: 12.0),
-                  ..._children.map((child) => _buildChildCard(child)),
-                  const SizedBox(height: 24.0),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.skyTwilight,
+                    ),
+                  ),
                 ],
               ),
-
-            // Quick Actions
-            const Text(
-              'Quick Actions',
-              style: TextStyle(fontSize: 18.0, fontWeight: FontWeight.bold),
             ),
-            const SizedBox(height: 12.0),
-            ElevatedButton(
-              onPressed: () => Navigator.pushNamed(context, '/pin_setup'),
-              child: const Text('Set Parent PIN'),
-            ),
-            const SizedBox(height: 8.0),
-            ElevatedButton(
-              onPressed: () => Navigator.pushNamed(context, '/onboarding'),
-              child: const Text('Add Child Profile'),
-            ),
-            const SizedBox(height: 8.0),
-            ElevatedButton(
-              onPressed: () async {
-                // persist last_mode = 'child' before navigating
-                final auth = AuthService();
-                final user = auth.currentUser;
-                final navigator = Navigator.of(context);
-                if (user != null) {
-                  final fs = FirestoreService();
-                  await fs.setAppConfig(
-                    user.uid,
-                    AppConfig(
-                      lastMode: 'child',
-                      isNewUser: null,
-                      accountCreatedAt: null,
-                    ),
-                  );
-                }
-                navigator.pushNamed('/select_child');
-              },
-              child: const Text('Switch to Child Mode (select)'),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.skyTwilight,
+              size: 22,
             ),
           ],
         ),
@@ -165,50 +346,73 @@ class _ParentHomeState extends State<ParentHome> {
   /// Build a card for each child with summary button.
   Widget _buildChildCard(ChildProfile child) {
     return Card(
-      margin: const EdgeInsets.only(bottom: 12.0),
+      elevation: 1,
+      margin: const EdgeInsets.only(bottom: 16.0),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
+      color: AppColors.skyCloud,
       child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  child.name,
-                  style: const TextStyle(
-                    fontSize: 16.0,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 4.0),
-                Text(
-                  'View progress and insights',
-                  style: TextStyle(fontSize: 12.0, color: Colors.grey[600]),
-                ),
-              ],
+            Text(
+              child.name,
+              style: const TextStyle(
+                fontSize: 18.0,
+                fontWeight: FontWeight.w600,
+                color: AppColors.skyNightNavy,
+              ),
             ),
+            const SizedBox(height: 4.0),
+            const Text(
+              'View progress and insights',
+              style: TextStyle(fontSize: 14.0, color: AppColors.skyTwilight),
+            ),
+            const SizedBox(height: 16.0),
             Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
-                ElevatedButton.icon(
-                  onPressed: () => _openChatScreen(child.id ?? ''),
-                  icon: const Icon(Icons.tune, size: 16.0),
-                  label: const Text('Preferences'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.deepPurple,
-                    foregroundColor: Colors.white,
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () =>
+                        _openSummaryScreen(child.id ?? '', child.name),
+                    icon: const Icon(
+                      Icons.assessment,
+                      size: 18.0,
+                      color: AppColors.skyCloud,
+                    ),
+                    label: const Text(
+                      'Summary',
+                      style: TextStyle(color: AppColors.skyCloud),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.skyDayBlue,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24.0),
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(width: 8.0),
-                ElevatedButton.icon(
-                  onPressed: () =>
-                      _openSummaryScreen(child.id ?? '', child.name),
-                  icon: const Icon(Icons.assessment, size: 16.0),
-                  label: const Text('Summary'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue[600],
-                    foregroundColor: Colors.white,
+                const SizedBox(width: 12.0),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () => _openChatScreen(child.id ?? ''),
+                    icon: const Icon(
+                      Icons.tune,
+                      size: 18.0,
+                      color: AppColors.skyNightNavy,
+                    ),
+                    label: const Text(
+                      'Preferences',
+                      style: TextStyle(color: AppColors.skyNightNavy),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.skyMorning,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24.0),
+                      ),
+                    ),
                   ),
                 ),
               ],
