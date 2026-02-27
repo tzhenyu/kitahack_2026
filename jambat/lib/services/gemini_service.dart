@@ -318,7 +318,9 @@ class GenerativeAIService {
     StoryModel narrative,
   ) async {
     try {
-      Logger.info('Preparing parallel image generation with full narrative context...');
+      Logger.info(
+        'Preparing parallel image generation with full narrative context...',
+      );
 
       // Sort outline and narrative pages by page number
       final sortedOutlinePages = List<OutlinePage>.from(outline.pages)
@@ -403,14 +405,18 @@ class GenerativeAIService {
         final pageNumber = startPageNumber + i;
         try {
           final outlinePage = outlinePages[i];
-          final narrativePage = i < narrativePages.length ? narrativePages[i] : null;
-          
+          final narrativePage = i < narrativePages.length
+              ? narrativePages[i]
+              : null;
+
           if (narrativePage == null) {
-            Logger.warning('$batchName: Page $pageNumber has no narrative text - skipping');
+            Logger.warning(
+              '$batchName: Page $pageNumber has no narrative text - skipping',
+            );
             results.add(null);
             continue;
           }
-          
+
           final prompt = _buildConsistentImagePrompt(
             narrativePage,
             outlinePage,
