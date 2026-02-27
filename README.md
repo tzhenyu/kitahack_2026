@@ -69,6 +69,65 @@ Jambat follows a **client-orchestrated, AI-driven architecture**, prioritizing a
 | Interaction Tracing        | Records child interaction signals (completion, attempts, engagement duration)                 | Converts raw interaction into observable learning behavior                                       |
 | Behavior Analysis Layer    | Interprets interaction traces into simple indicators (e.g. engagement quality)                | Transforms raw data into insights parents can act on                                             |
 | Parent Dashboard           | Displays summaries of child activity and learning patterns                                    | Closes the loop by helping parents guide development intentionally                               |
+## AI Orchestration Flow
+```mermaid
+graph TD
+    Start(( )) --> P1_Start
+
+    subgraph "1. Registration"
+        P1_Start[Parent enters child age] --> P1_Store[Store age in **Firestore**]
+    end
+
+    P1_Store --> P2_Start
+
+    subgraph "2. Preference Extraction"
+        P2_Start[AI chatbot interacts with parent] --> P2_Extract[AI extracts preferences]
+        P2_Extract --> P2_Store[Store preferences in **Firestore**]
+    end
+
+    P2_Store --> P3_Start
+
+    subgraph "3. Outline Generation"
+        P3_Start[AI fetches preferences] --> P3_Gen[AI generates content outline]
+    end
+
+    P3_Gen --> P4_Start
+
+    subgraph "4. Story Generation"
+        P4_Start[AI fetches child age] --> P4_Combine[AI combines outline + age]
+        P4_Combine --> P4_Gen[AI generates content story]
+    end
+
+    P4_Gen --> Fork_Start
+
+    subgraph "5. Parallel Processing"
+        Fork_Start{ } --> GenAudio[Generate audio]
+        Fork_Start --> GenImage[Generate image]
+        Fork_Start --> ExtVocab[Extract vocabulary from story]
+        
+        GenAudio --> Join_End
+        GenImage --> Join_End
+        ExtVocab --> Join_End
+        Join_End{ }
+    end
+
+    Join_End --> P6_Start
+
+    subgraph "6. Storage"
+        P6_Start[Store text and vocab in **Firestore**] --> P6_Cloud[Store audio and image in **Cloud Storage**]
+    end
+
+    P6_Cloud --> P7_Start
+
+    subgraph "7. Retrieval"
+        P7_Start[User requests content] --> P7_Ret[Retrieve data from Firestore and Storage]
+    end
+
+    P7_Ret --> Stop(( ))
+
+    style P1_Start fill:none
+    style Stop fill:none
+```
 
 ## Challenges Faced
 
