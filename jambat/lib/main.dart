@@ -60,7 +60,7 @@ Future<void> main() async {
   if (kDebugMode) {
     String host = 'localhost';
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      host = '10.0.2.2'; // Android emulator -> host machine
+      host = 'localhost'; // Android emulator -> host machine
     }
     Logger.info('Connecting to Firebase Emulators at $host...');
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
