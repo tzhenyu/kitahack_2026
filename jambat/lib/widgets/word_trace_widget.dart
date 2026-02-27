@@ -136,12 +136,14 @@ class _WordTraceWidgetState extends State<WordTraceWidget> {
       );
       if (boxes.isNotEmpty) {
         final box = boxes.first;
-        rects.add(Rect.fromLTRB(
-          box.left + xOffset,
-          box.top + yOffset,
-          box.right + xOffset,
-          box.bottom + yOffset,
-        ));
+        rects.add(
+          Rect.fromLTRB(
+            box.left + xOffset,
+            box.top + yOffset,
+            box.right + xOffset,
+            box.bottom + yOffset,
+          ),
+        );
       } else {
         // Fallback: zero-size rect so coverage logic skips the character.
         rects.add(Rect.zero);
@@ -211,10 +213,10 @@ class _WordTracePainter extends CustomPainter {
   });
 
   TextStyle get _style => TextStyle(
-        fontSize: fontSize,
-        fontWeight: FontWeight.bold,
-        letterSpacing: 4.0,
-      );
+    fontSize: fontSize,
+    fontWeight: FontWeight.bold,
+    letterSpacing: 4.0,
+  );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -248,12 +250,14 @@ class _WordTracePainter extends CustomPainter {
       );
       if (boxes.isNotEmpty) {
         final b = boxes.first;
-        rects.add(Rect.fromLTRB(
-          b.left + xOffset,
-          b.top + yOffset,
-          b.right + xOffset,
-          b.bottom + yOffset,
-        ));
+        rects.add(
+          Rect.fromLTRB(
+            b.left + xOffset,
+            b.top + yOffset,
+            b.right + xOffset,
+            b.bottom + yOffset,
+          ),
+        );
       } else {
         rects.add(Rect.zero);
       }
@@ -264,7 +268,9 @@ class _WordTracePainter extends CustomPainter {
   void _drawSolidWord(Canvas canvas, Size size) {
     final painter = TextPainter(
       text: TextSpan(
-          text: word.toUpperCase(), style: _style.copyWith(color: wordColor)),
+        text: word.toUpperCase(),
+        style: _style.copyWith(color: wordColor),
+      ),
       textDirection: TextDirection.ltr,
     );
     painter.layout(minWidth: 0, maxWidth: size.width);
@@ -361,12 +367,7 @@ class _WordTracePainter extends CustomPainter {
             (stroke[i].dx + stroke[i + 1].dx) / 2,
             (stroke[i].dy + stroke[i + 1].dy) / 2,
           );
-          path.quadraticBezierTo(
-            stroke[i].dx,
-            stroke[i].dy,
-            mid.dx,
-            mid.dy,
-          );
+          path.quadraticBezierTo(stroke[i].dx, stroke[i].dy, mid.dx, mid.dy);
         } else {
           path.lineTo(stroke[i].dx, stroke[i].dy);
         }
