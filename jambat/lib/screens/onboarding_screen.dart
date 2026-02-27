@@ -98,7 +98,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             TextField(
               controller: _dobCtrl,
-              decoration: const InputDecoration(labelText: 'Date of Birth (YYYY-MM-DD) *'),
+              decoration: const InputDecoration(
+                labelText: 'Date of Birth (YYYY-MM-DD) *',
+              ),
             ),
             TextField(
               controller: _motherTongueCtrl,
