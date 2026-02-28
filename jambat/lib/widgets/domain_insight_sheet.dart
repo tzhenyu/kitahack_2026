@@ -75,10 +75,7 @@ class DomainInsightSheet extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       // Emoji
-                      Text(
-                        emoji,
-                        style: const TextStyle(fontSize: 48.0),
-                      ),
+                      Text(emoji, style: const TextStyle(fontSize: 48.0)),
                       const SizedBox(height: 12.0),
 
                       // Domain label
@@ -141,7 +138,7 @@ class DomainInsightSheet extends StatelessWidget {
                             ),
                           ),
                         ),
-                      ]
+                      ],
                     ],
                   ),
                 ),

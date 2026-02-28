@@ -39,7 +39,9 @@ class InsightsParser {
       for (final line in lines) {
         // Look for lines that start with the domain label and contain a score in parentheses
         // Pattern: "Domain Name (XX/100): explanation"
-        if (line.contains(label) && line.contains('(') && line.contains('/100)')) {
+        if (line.contains(label) &&
+            line.contains('(') &&
+            line.contains('/100)')) {
           // Extract the part after the colon (the actual insight)
           final colonIndex = line.indexOf(':');
           if (colonIndex > 0) {
@@ -53,7 +55,9 @@ class InsightsParser {
 
       // If not found by exact label match, try a more flexible search
       for (final line in lines) {
-        if (line.contains(label) && line.contains('(') && line.contains('/100)')) {
+        if (line.contains(label) &&
+            line.contains('(') &&
+            line.contains('/100)')) {
           final colonIndex = line.indexOf(':');
           if (colonIndex > 0) {
             final insight = line.substring(colonIndex + 1).trim();
@@ -111,7 +115,9 @@ class InsightsParser {
       final lines = fullInsights.split('\n');
 
       for (final line in lines) {
-        if (line.contains(label) && line.contains('(') && line.contains('/100)')) {
+        if (line.contains(label) &&
+            line.contains('(') &&
+            line.contains('/100)')) {
           // Extract score from pattern like "(72/100)"
           final scoreMatch = RegExp(r'\((\d+)/100\)').firstMatch(line);
           if (scoreMatch != null && scoreMatch.groupCount >= 1) {

@@ -17,11 +17,7 @@ class SkillRadarChart extends StatelessWidget {
   /// Called with the domain key (e.g., 'language_literacy').
   final Function(String domainKey)? onDomainTapped;
 
-  const SkillRadarChart({
-    super.key,
-    required this.scores,
-    this.onDomainTapped,
-  });
+  const SkillRadarChart({super.key, required this.scores, this.onDomainTapped});
 
   double _score(String key) => (scores[key] ?? 0.0).clamp(0.0, 100.0);
 
@@ -118,13 +114,17 @@ class SkillRadarChart extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
           ),
-        ]
+        ],
       ],
     );
   }
 
   /// Build an interactive badge for a single domain.
-  Widget _buildDomainBadge(BuildContext context, DomainMetadata domain, double score) {
+  Widget _buildDomainBadge(
+    BuildContext context,
+    DomainMetadata domain,
+    double score,
+  ) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -143,10 +143,7 @@ class SkillRadarChart extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                domain.emoji,
-                style: const TextStyle(fontSize: 14.0),
-              ),
+              Text(domain.emoji, style: const TextStyle(fontSize: 14.0)),
               const SizedBox(width: 4.0),
               Text(
                 '${score.toStringAsFixed(0)}',

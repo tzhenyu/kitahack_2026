@@ -393,8 +393,9 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
       final trimmed = line.trim();
       if (trimmed.isNotEmpty) {
         // Remove leading bullet point if present
-        final cleaned =
-            trimmed.startsWith('- ') ? trimmed.substring(2) : trimmed;
+        final cleaned = trimmed.startsWith('- ')
+            ? trimmed.substring(2)
+            : trimmed;
         if (cleaned.isNotEmpty) {
           items.add(cleaned);
         }
