@@ -8,6 +8,7 @@ import '../models/child_profile.dart';
 import '../view_models/login_view_model.dart';
 import '../screens/game_summary_screen.dart';
 import '../screens/chat_screen.dart';
+import '../screens/onboarding_screen.dart';
 import '../theme/app_colors.dart';
 
 class ParentHome extends StatefulWidget {
@@ -19,6 +20,7 @@ class ParentHome extends StatefulWidget {
 
 class _ParentHomeState extends State<ParentHome> {
   List<ChildProfile> _children = [];
+  bool _onboardingShown = false;
 
   @override
   void initState() {
@@ -39,6 +41,11 @@ class _ParentHomeState extends State<ParentHome> {
         setState(() {
           _children = children;
         });
+        if (_children.isEmpty && !_onboardingShown) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _showOnboardingDialog();
+          });
+        }
       }
     } catch (e) {
       // Silent failure - just don't load children
@@ -70,6 +77,17 @@ class _ParentHomeState extends State<ParentHome> {
             ChatScreen(parentUid: parentUid, childId: childId),
       ),
     );
+  }
+
+  Future<void> _showOnboardingDialog() async {
+    _onboardingShown = true;
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const OnboardingScreen(asDialog: true),
+    );
+    // Reload children after possible creation
+    await _loadChildren();
   }
 
   @override
@@ -170,8 +188,7 @@ class _ParentHomeState extends State<ParentHome> {
                         ),
                         const SizedBox(height: 12),
                         OutlinedButton(
-                          onPressed: () =>
-                              Navigator.pushNamed(context, '/onboarding'),
+                          onPressed: () => _showOnboardingDialog(),
                           style: OutlinedButton.styleFrom(
                             foregroundColor: AppColors.skyNightNavy,
                             side: const BorderSide(color: AppColors.skyDayBlue),
@@ -230,7 +247,7 @@ class _ParentHomeState extends State<ParentHome> {
                   iconColor: AppColors.skySuccess,
                   title: 'Add Child Profile',
                   subtitle: 'Register a new child to track',
-                  onPressed: () => Navigator.pushNamed(context, '/onboarding'),
+                  onPressed: () => _showOnboardingDialog(),
                 ),
                 const SizedBox(height: 10.0),
                 _buildActionTile(
@@ -256,14 +273,6 @@ class _ParentHomeState extends State<ParentHome> {
                     }
                     navigator.pushNamed('/select_child');
                   },
-                ),
-                const SizedBox(height: 10.0),
-                _buildActionTile(
-                  icon: Icons.device_hub_rounded,
-                  iconColor: AppColors.skyDusk,
-                  title: 'Detach Device',
-                  subtitle: 'Unlink this device from the account',
-                  onPressed: () => Navigator.pushNamed(context, '/detach'),
                 ),
                 const SizedBox(height: 24.0),
               ],
