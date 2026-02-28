@@ -5,6 +5,7 @@ import '../services/firestore_service.dart';
 import '../services/auth_service.dart';
 import '../view_models/settings_view_model.dart';
 import '../view_models/storybook_view_model.dart';
+import '../theme/app_colors.dart';
 
 class ChildHome extends StatefulWidget {
   const ChildHome({super.key});
@@ -76,13 +77,27 @@ class _ChildHomeState extends State<ChildHome> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Generating Story'),
-        content: const Column(
+        backgroundColor: AppColors.skyCloud,
+        title: Text(
+          'Generating Story',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            color: AppColors.skyNightNavy,
+          ),
+        ),
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(width: 50, height: 50, child: CircularProgressIndicator()),
-            SizedBox(height: 16),
-            Text('Creating your personalized story...'),
+            CircularProgressIndicator(
+              color: AppColors.skyLavender,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Creating your personalized story...',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.skyTwilight,
+              ),
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       ),
@@ -134,6 +149,7 @@ class _ChildHomeState extends State<ChildHome> {
               SnackBar(
                 content: Text('Story "$storyTitle" generated! Loading...'),
                 duration: const Duration(seconds: 2),
+                backgroundColor: AppColors.skySuccess,
               ),
             );
 
@@ -151,11 +167,12 @@ class _ChildHomeState extends State<ChildHome> {
             // Story generation failed - abandon and show error
             if (mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
+                SnackBar(
+                  content: const Text(
                     'Story generation failed. The server is busy. Please try again later.',
                   ),
-                  duration: Duration(seconds: 3),
+                  duration: const Duration(seconds: 3),
+                  backgroundColor: AppColors.skyError,
                 ),
               );
             }
@@ -183,6 +200,7 @@ class _ChildHomeState extends State<ChildHome> {
           SnackBar(
             content: Text(errorMessage),
             duration: const Duration(seconds: 4),
+            backgroundColor: AppColors.skyError,
           ),
         );
       }
@@ -222,14 +240,20 @@ class _ChildHomeState extends State<ChildHome> {
     }
   }
 
-
-
   Widget _buildSessionsList(List<Map<String, dynamic>> sessions) {
     if (sessions.isEmpty) {
-      return const Center(child: Text('No sessions'));
+      return Center(
+        child: Text(
+          'No sessions',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: AppColors.skyTwilight,
+          ),
+        ),
+      );
     }
 
     return ListView.builder(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       itemCount: sessions.length,
       itemBuilder: (context, i) {
         final s = sessions[i];
@@ -238,13 +262,31 @@ class _ChildHomeState extends State<ChildHome> {
             s['title'] as String? ?? s['venue_type'] as String? ?? 'Session';
 
         return Card(
-          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          color: AppColors.skyCloud,
+          elevation: 1,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           child: ListTile(
-            title: Text(title),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            title: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                color: AppColors.skyNightNavy,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
             subtitle: Text(
               s['description'] as String? ?? s['status'] as String? ?? '',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: AppColors.skyTwilight,
+              ),
             ),
-            trailing: const Icon(Icons.arrow_forward),
+            trailing: Icon(
+              Icons.arrow_forward,
+              color: AppColors.skyTwilight,
+            ),
             onTap: () {
               final parentUid = _auth.currentUser?.uid;
               if (parentUid == null) {
@@ -272,60 +314,159 @@ class _ChildHomeState extends State<ChildHome> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            _childName == null ? 'Child Home' : 'Child: $_childName',
-          ),
-          actions: [
-            IconButton(
-              tooltip: 'Switch to Parent Mode',
-              icon: const Icon(Icons.switch_left),
-              onPressed: () {
-                Navigator.pushNamed(context, '/pin');
-              },
+        body: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                AppColors.skyDayBlue,
+                AppColors.skyMorning,
+                AppColors.skyDusk,
+              ],
+              stops: const [0.0, 0.5, 1.0],
             ),
-          ],
-          bottom: const TabBar(
-            tabs: [
-              Tab(text: 'Active'),
-              Tab(text: 'Archive'),
-            ],
+          ),
+          child: SafeArea(
+            child: Column(
+              children: [
+                // Custom header with title and mode switch button
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Child Home',
+                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                              color: AppColors.skyNightNavy,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if (_childName != null)
+                            Text(
+                              _childName!,
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: AppColors.skyTwilight,
+                              ),
+                            ),
+                        ],
+                      ),
+                      Tooltip(
+                        message: 'Switch to Parent Mode',
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.skyCloud,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.skyTwilight, width: 1),
+                          ),
+                          child: IconButton(
+                            icon: const Icon(Icons.switch_left),
+                            color: AppColors.skyNightNavy,
+                            onPressed: () {
+                              Navigator.pushNamed(context, '/pin');
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // TabBar
+                Container(
+                  color: AppColors.skyCloud.withOpacity(0.5),
+                  child: TabBar(
+                    labelColor: AppColors.skyNightNavy,
+                    unselectedLabelColor: AppColors.skyTwilight,
+                    indicatorColor: AppColors.skyDayBlue,
+                    indicatorWeight: 3,
+                    tabs: const [
+                      Tab(text: 'Active'),
+                      Tab(text: 'Archive'),
+                    ],
+                  ),
+                ),
+                // Content area
+                Expanded(
+                  child: _loading
+                      ? Center(
+                          child: CircularProgressIndicator(
+                            color: AppColors.skyLavender,
+                          ),
+                        )
+                      : (_childId == null
+                            ? Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'No child selected.',
+                                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                                        color: AppColors.skyNightNavy,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 24),
+                                    ElevatedButton(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.skyCloud,
+                                        foregroundColor: AppColors.skyNightNavy,
+                                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(24),
+                                          side: BorderSide(color: AppColors.skyTwilight, width: 1),
+                                        ),
+                                      ),
+                                      onPressed: () =>
+                                          Navigator.pushNamed(context, '/select_child'),
+                                      child: const Text('Select Child'),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : TabBarView(
+                                children: [
+                                  // Active Tab
+                                  _activeSessions.isEmpty
+                                      ? Center(
+                                          child: Text(
+                                            'No active sessions.',
+                                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                              color: AppColors.skyTwilight,
+                                            ),
+                                          ),
+                                        )
+                                      : _buildSessionsList(_activeSessions),
+                                  // Archive Tab
+                                  _completedSessions.isEmpty
+                                      ? Center(
+                                          child: Text(
+                                            'No completed sessions.',
+                                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                              color: AppColors.skyTwilight,
+                                            ),
+                                          ),
+                                        )
+                                      : _buildSessionsList(_completedSessions),
+                                ],
+                              )),
+                ),
+              ],
+            ),
           ),
         ),
-        body: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : (_childId == null
-                    ? Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Text('No child selected.'),
-                            const SizedBox(height: 12),
-                            ElevatedButton(
-                              onPressed: () =>
-                                  Navigator.pushNamed(context, '/select_child'),
-                              child: const Text('Select Child'),
-                            ),
-                          ],
-                        ),
-                      )
-                    : TabBarView(
-                        children: [
-                          // Active Tab
-                          _activeSessions.isEmpty
-                              ? const Center(child: Text('No active sessions.'))
-                              : _buildSessionsList(_activeSessions),
-                          // Archive Tab
-                          _completedSessions.isEmpty
-                              ? const Center(
-                                  child: Text('No completed sessions.'),
-                                )
-                              : _buildSessionsList(_completedSessions),
-                        ],
-                      )),
         floatingActionButton: _childId != null
             ? FloatingActionButton.extended(
                 onPressed: _generateStory,
+                backgroundColor: AppColors.skyCloud,
+                foregroundColor: AppColors.skyNightNavy,
+                elevation: 2,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: BorderSide(color: AppColors.skyTwilight, width: 1),
+                ),
                 icon: const Icon(Icons.auto_awesome),
                 label: const Text('Generate Story'),
                 tooltip: 'Generate a new story with AI',
