@@ -147,7 +147,11 @@ class FirestoreStoryRepository implements StoryRepository {
       final phase2bResults =
           await Future.wait([
             if (generateImages)
-              _genaiService.generateStoryImagesParallel(outline, narrative, preferences)
+              _genaiService.generateStoryImagesParallel(
+                outline,
+                narrative,
+                preferences,
+              )
             else
               Future<List>.value([]),
             if (generateAudio)

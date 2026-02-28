@@ -8,7 +8,8 @@ class GamePreferences extends ChildProfile {
   final List<String>? favoritedTopics; // Topics child has engaged with
   final bool enableImages; // Whether to generate images
   final bool enableAudio; // Whether to generate audio narration
-  final String? culturalSetting; // Inferred from device country + language (e.g., "Malaysian urban")
+  final String?
+  culturalSetting; // Inferred from device country + language (e.g., "Malaysian urban")
 
   GamePreferences({
     required String name,
