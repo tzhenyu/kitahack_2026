@@ -5,7 +5,6 @@ import '../services/firestore_service.dart';
 import '../services/auth_service.dart';
 import '../view_models/settings_view_model.dart';
 import '../view_models/storybook_view_model.dart';
-import '../theme/app_colors.dart';
 
 class ChildHome extends StatefulWidget {
   const ChildHome({super.key});
@@ -223,54 +222,7 @@ class _ChildHomeState extends State<ChildHome> {
     }
   }
 
-  /// Show exit confirmation dialog using Calm Sky design.
-  Future<bool> _showExitConfirmation() async {
-    return await showDialog<bool>(
-          context: context,
-          barrierDismissible: false,
-          builder: (context) => AlertDialog(
-            backgroundColor: AppColors.skyCloud,
-            title: const Text(
-              'Put down your phone?',
-              style: TextStyle(
-                color: AppColors.skyNightNavy,
-                fontSize: 18.0,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            content: const Text(
-              'It\'s time to spend time with your family! You can come back anytime.',
-              style: TextStyle(color: AppColors.skyTwilight, fontSize: 14.0),
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16.0),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text(
-                  'Keep Playing',
-                  style: TextStyle(
-                    color: AppColors.skyDayBlue,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text(
-                  'Exit',
-                  style: TextStyle(
-                    color: AppColors.skyError,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-  }
+
 
   Widget _buildSessionsList(List<Map<String, dynamic>> sessions) {
     if (sessions.isEmpty) {
@@ -317,35 +269,30 @@ class _ChildHomeState extends State<ChildHome> {
 
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-      onWillPop: _showExitConfirmation,
-      child: DefaultTabController(
-        length: 2,
-        child: Scaffold(
-          appBar: AppBar(
-            title: Text(
-              _childName == null ? 'Child Home' : 'Child: $_childName',
-            ),
-            actions: [
-              IconButton(
-                tooltip: 'Switch to Parent Mode',
-                icon: const Icon(Icons.switch_left),
-                onPressed: () async {
-                  final shouldExit = await _showExitConfirmation();
-                  if (shouldExit && mounted) {
-                    Navigator.pushNamed(context, '/pin');
-                  }
-                },
-              ),
-            ],
-            bottom: const TabBar(
-              tabs: [
-                Tab(text: 'Active'),
-                Tab(text: 'Archive'),
-              ],
-            ),
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            _childName == null ? 'Child Home' : 'Child: $_childName',
           ),
-          body: _loading
+          actions: [
+            IconButton(
+              tooltip: 'Switch to Parent Mode',
+              icon: const Icon(Icons.switch_left),
+              onPressed: () {
+                Navigator.pushNamed(context, '/pin');
+              },
+            ),
+          ],
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Active'),
+              Tab(text: 'Archive'),
+            ],
+          ),
+        ),
+        body: _loading
               ? const Center(child: CircularProgressIndicator())
               : (_childId == null
                     ? Center(
@@ -376,15 +323,14 @@ class _ChildHomeState extends State<ChildHome> {
                               : _buildSessionsList(_completedSessions),
                         ],
                       )),
-          floatingActionButton: _childId != null
-              ? FloatingActionButton.extended(
-                  onPressed: _generateStory,
-                  icon: const Icon(Icons.auto_awesome),
-                  label: const Text('Generate Story'),
-                  tooltip: 'Generate a new story with AI',
-                )
-              : null,
-        ),
+        floatingActionButton: _childId != null
+            ? FloatingActionButton.extended(
+                onPressed: _generateStory,
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Generate Story'),
+                tooltip: 'Generate a new story with AI',
+              )
+            : null,
       ),
     );
   }
