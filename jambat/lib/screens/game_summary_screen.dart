@@ -3,6 +3,9 @@ import 'package:provider/provider.dart';
 import '../view_models/game_summary_view_model.dart';
 import '../theme/app_colors.dart';
 import '../widgets/skill_radar_chart.dart';
+import '../widgets/domain_insight_sheet.dart';
+import '../utils/insights_parser.dart';
+import '../models/domain_metadata.dart';
 
 /// Screen for displaying AI-generated game summaries.
 ///
@@ -97,6 +100,41 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
             child: const Text('Generate'),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Show domain insight bottom sheet when a domain badge is tapped.
+  void _showDomainInsight(String domainKey, dynamic summary) {
+    // Get domain metadata
+    final domain = getDomainByKey(domainKey);
+    if (domain == null) return;
+
+    // Extract insight text from domainInsights
+    final insightText = InsightsParser.extractDomainInsight(
+      summary.content?.domainInsights ?? '',
+      domainKey,
+    );
+
+    // Extract score if available
+    final score = summary.metricsSnapshot?.skillScores[domainKey] ?? 0.0;
+
+    // Show bottom sheet
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(24.0),
+          topRight: Radius.circular(24.0),
+        ),
+      ),
+      builder: (context) => DomainInsightSheet(
+        domainKey: domainKey,
+        domainLabel: domain.label,
+        emoji: domain.emoji,
+        insightText: insightText,
+        score: score.toInt(),
       ),
     );
   }
@@ -284,10 +322,12 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                             const SizedBox(height: 16.0),
                             SkillRadarChart(
                               scores: metrics?.skillScores ?? const {},
+                              onDomainTapped: (domainKey) =>
+                                  _showDomainInsight(domainKey, summary),
                             ),
                             const SizedBox(height: 8.0),
                             Text(
-                              'Tap each badge for details  •  Based on ${summary.gameCount} game${summary.gameCount == 1 ? '' : 's'}',
+                              'Based on ${summary.gameCount} game${summary.gameCount == 1 ? '' : 's'}',
                               style: const TextStyle(
                                 fontSize: 11.5,
                                 color: AppColors.skyTwilight,
@@ -304,20 +344,10 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                     if (metrics != null) _buildStatsSection(metrics),
                     const SizedBox(height: 16.0),
 
-                    // Domain insights — plain-language explanation of scores
-                    if (summary.content?.domainInsights.isNotEmpty ?? false)
-                      _buildDomainInsightsSection(
-                        summary.content!.domainInsights,
-                      ),
-                    if (summary.content?.domainInsights.isNotEmpty ?? false)
-                      const SizedBox(height: 16.0),
-
                     // Parenting insights (AI recommendations, always English)
                     if (summary.content?.recommendations.isNotEmpty ?? false)
-                      _buildSection(
-                        title: '🌱 Parenting Insights',
-                        content: summary.content!.recommendations,
-                        backgroundColor: Colors.green[50],
+                      _buildParentingInsightsSection(
+                        summary.content!.recommendations,
                       ),
                     const SizedBox(height: 24.0),
 
@@ -352,48 +382,27 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
     );
   }
 
-  /// Build a text section with title and content.
-  Widget _buildSection({
-    required String title,
-    required String content,
-    Color? backgroundColor,
-  }) {
-    return Card(
-      color: backgroundColor ?? AppColors.skyCloud,
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 18.0,
-                fontWeight: FontWeight.bold,
-                color: AppColors.skyNightNavy,
-              ),
-            ),
-            const SizedBox(height: 12.0),
-            Text(
-              content,
-              style: const TextStyle(
-                fontSize: 15.0,
-                height: 1.6,
-                color: AppColors.skyNightNavy,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  /// Build parenting insights section with formatted numbered list.
+  Widget _buildParentingInsightsSection(String recommendations) {
+    // Parse recommendations into individual items
+    // Handles both bullet points (- ) and newline separations
+    final items = <String>[];
+    final lines = recommendations.split('\n');
 
-  /// Build domain insights card with plain-language explanations for parents.
-  Widget _buildDomainInsightsSection(String insights) {
+    for (final line in lines) {
+      final trimmed = line.trim();
+      if (trimmed.isNotEmpty) {
+        // Remove leading bullet point if present
+        final cleaned =
+            trimmed.startsWith('- ') ? trimmed.substring(2) : trimmed;
+        if (cleaned.isNotEmpty) {
+          items.add(cleaned);
+        }
+      }
+    }
+
     return Card(
-      color: Colors.blue[50],
+      color: Colors.green[50],
       elevation: 1,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
       child: Padding(
@@ -401,28 +410,72 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              '💡 What the Numbers Mean',
-              style: TextStyle(
+            Text(
+              '🌱 Parenting Insights',
+              style: const TextStyle(
                 fontSize: 18.0,
                 fontWeight: FontWeight.bold,
                 color: AppColors.skyNightNavy,
               ),
             ),
             const SizedBox(height: 4.0),
-            const Text(
-              'A plain-language guide to each skill score',
-              style: TextStyle(fontSize: 13.0, color: AppColors.skyTwilight),
-            ),
-            const SizedBox(height: 12.0),
             Text(
-              insights,
+              'Personalized tips to support your child\'s learning',
               style: const TextStyle(
-                fontSize: 14.5,
-                height: 1.65,
-                color: AppColors.skyNightNavy,
+                fontSize: 13.0,
+                color: AppColors.skyTwilight,
               ),
             ),
+            const SizedBox(height: 16.0),
+            // Numbered list of recommendations
+            ...items.asMap().entries.map((entry) {
+              final index = entry.key + 1;
+              final item = entry.value;
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 16.0),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Number badge
+                    Container(
+                      width: 32.0,
+                      height: 32.0,
+                      decoration: BoxDecoration(
+                        color: Colors.green[400],
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: Text(
+                          '$index',
+                          style: const TextStyle(
+                            fontSize: 14.0,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12.0),
+                    // Recommendation text
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 2.0),
+                        child: Text(
+                          item,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            height: 1.6,
+                            color: AppColors.skyNightNavy,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
           ],
         ),
       ),
@@ -455,10 +508,6 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
               ),
             ),
             const SizedBox(height: 16.0),
-            _buildStatRow(
-              label: 'Games Completed',
-              value: '${metrics.totalGames}',
-            ),
             _buildStatRow(
               label: 'Words Learned',
               value: '${metrics.totalWords}',
