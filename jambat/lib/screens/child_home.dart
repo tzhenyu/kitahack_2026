@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'dart:ui';
+import 'package:provider/provider.dart';
 import '../services/firestore_service.dart';
 import '../services/auth_service.dart';
-import '../theme/app_colors.dart';
+import '../view_models/settings_view_model.dart';
+import '../view_models/storybook_view_model.dart';
 
 class ChildHome extends StatefulWidget {
   const ChildHome({super.key});
@@ -12,8 +13,7 @@ class ChildHome extends StatefulWidget {
   State<ChildHome> createState() => _ChildHomeState();
 }
 
-class _ChildHomeState extends State<ChildHome>
-    with SingleTickerProviderStateMixin {
+class _ChildHomeState extends State<ChildHome> {
   final FirestoreService _fs = FirestoreService();
   final AuthService _auth = AuthService();
   bool _loading = true;
@@ -22,160 +22,227 @@ class _ChildHomeState extends State<ChildHome>
   List<Map<String, dynamic>> _activeSessions = [];
   List<Map<String, dynamic>> _completedSessions = [];
 
-  late AnimationController _animationController;
-
   @override
   void initState() {
     super.initState();
     // Re-lock portrait in case storybook/vocab game left landscape active
     SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-
-    _animationController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 4),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _loadChildData();
-  }
-
-  Future<void> _loadChildData() async {
-    // Get child ID from navigation arguments rather than SettingsViewModel
     final args =
         ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    final newChildId = args?['childId'] as String?;
+    _childId = args == null ? null : args['childId'] as String?;
+    _loadSessions();
+    _loadChildName();
+    _persistChildMode();
+  }
 
-    if (newChildId != _childId) {
+  Future<void> _persistChildMode() async {
+    final viewModel = context.read<SettingsViewModel>();
+    await viewModel.switchToChildMode();
+  }
+
+  Future<void> _loadChildName() async {
+    if (_childId == null) return;
+
+    final parentUid = _auth.currentUser?.uid;
+    if (parentUid == null) return;
+
+    try {
+      final profile = await _fs.getChildProfile(parentUid, _childId!);
+      if (mounted && profile != null) {
+        setState(() => _childName = profile.name);
+      }
+    } catch (e) {
+      // Silently fail - will just show the child ID
+    }
+  }
+
+  Future<void> _generateStory() async {
+    if (_childId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a child first')),
+      );
+      return;
+    }
+
+    // Show loading dialog
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Generating Story'),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(width: 50, height: 50, child: CircularProgressIndicator()),
+            SizedBox(height: 16),
+            Text('Creating your personalized story...'),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      // Load preferences from Firestore for the selected child.
       final parentUid = _auth.currentUser?.uid;
-      if (mounted) {
-        setState(() {
-          _childId = newChildId;
-          _loading = true;
-        });
-      }
-      if (_childId != null && parentUid != null) {
-        final childDoc = await _fs.getChildProfile(parentUid, _childId!);
+      if (parentUid == null) {
+        if (mounted) Navigator.pop(context);
         if (mounted) {
-          setState(() {
-            _childName = childDoc?.name;
-          });
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
         }
-        await _loadSessions();
-      } else {
+        return;
+      }
+
+      final prefs = await _fs.getChildPreferences(parentUid, _childId!);
+      if (prefs == null) {
+        if (mounted) Navigator.pop(context);
         if (mounted) {
-          setState(() {
-            _loading = false;
-            _activeSessions = [];
-            _completedSessions = [];
-          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Failed to load child preferences')),
+          );
+        }
+        return;
+      }
+
+      // Generate story via ViewModel
+      if (mounted) {
+        final viewModel = context.read<StoryViewModel>();
+        await viewModel.generateNewStory(
+          parentUid,
+          _childId!,
+          prefs,
+          contextTag: 'test',
+        );
+
+        if (mounted) {
+          Navigator.pop(context); // Close loading dialog
+
+          // Check if story was generated successfully
+          if (viewModel.currentStory != null) {
+            final storyTitle = viewModel.currentStory!.title;
+            final storyId = viewModel.currentStory!.id;
+
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Story "$storyTitle" generated! Loading...'),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+
+            // Refresh sessions lists to show the new story
+            await _loadSessions();
+
+            // Navigate to storybook with generated story ID
+            if (mounted) {
+              Navigator.pushNamed(
+                context,
+                '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$storyId',
+              );
+            }
+          } else {
+            // Story generation failed - abandon and show error
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text(
+                    'Story generation failed. The server is busy. Please try again later.',
+                  ),
+                  duration: Duration(seconds: 3),
+                ),
+              );
+            }
+          }
         }
       }
-    } else if (_loading) {
+    } catch (e) {
       if (mounted) {
-        setState(() => _loading = false);
+        Navigator.pop(context); // Close loading dialog
+
+        // Determine error message based on error type
+        String errorMessage = 'Error generating story: $e';
+        if (e.toString().contains('503') ||
+            e.toString().contains('UNAVAILABLE') ||
+            e.toString().contains('high demand')) {
+          errorMessage =
+              'The AI service is currently busy. Please try again in a few moments.';
+        } else if (e.toString().contains('network') ||
+            e.toString().contains('socket')) {
+          errorMessage =
+              'Network error. Please check your connection and try again.';
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMessage),
+            duration: const Duration(seconds: 4),
+          ),
+        );
       }
     }
   }
 
   Future<void> _loadSessions() async {
-    if (_childId == null) return;
-    try {
-      final parentUid = _auth.currentUser?.uid;
-      if (parentUid == null) throw Exception('Not authenticated');
-
-      final results = await Future.wait([
-        _fs.fetchActiveSessions(parentUid, _childId!),
-        _fs.fetchCompletedSessions(parentUid, _childId!),
-      ]);
-
-      if (!mounted) return;
-      setState(() {
-        _activeSessions = results[0];
-        _completedSessions = results[1];
-        _loading = false;
-      });
-    } catch (e) {
-      debugPrint('Error loading sessions: $e');
+    final user = _auth.currentUser;
+    if (user == null || _childId == null) {
       if (mounted) {
         setState(() => _loading = false);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to load games: $e')));
       }
-    }
-  }
-
-  Future<void> _generateStory() async {
-    if (_childId == null) return;
-
-    final parentUid = _auth.currentUser?.uid;
-    if (parentUid == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Not authenticated')));
       return;
     }
-
-    if (mounted) {
-      setState(() => _loading = true);
-    }
-
-    // We'll create a new session doc via view model, then navigate
+    if (!mounted) return;
+    setState(() => _loading = true);
+    final messenger = ScaffoldMessenger.of(context);
     try {
-      // Basic placeholder logic to trigger generator
-      // In a real flow, you might show a dialog to pick learning values or venue.
-      // For now, let's just create an empty session doc or prompt the view model.
-
-      // We don't have a direct createStorySession method in FirestoreService.
-      // Navigation parameters will be handled directly in storybook instead.
-      final newSessionId =
-          'new_session_${DateTime.now().millisecondsSinceEpoch}';
-
-      if (mounted) {
-        setState(() => _loading = false);
-      }
-
-      // Navigate to storybook
-      if (mounted) {
-        Navigator.pushNamed(
-          context,
-          '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$newSessionId',
-        ).then((_) {
-          _loadSessions();
-        });
-      }
+      final activeSessions = await _fs.fetchActiveSessions(user.uid, _childId!);
+      final completedSessions = await _fs.fetchCompletedSessions(
+        user.uid,
+        _childId!,
+      );
+      if (!mounted) return;
+      setState(() {
+        _activeSessions = activeSessions;
+        _completedSessions = completedSessions;
+      });
     } catch (e) {
       if (mounted) {
-        setState(() => _loading = false);
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error generating story: $e')));
+        messenger.showSnackBar(
+          SnackBar(content: Text('Failed to load sessions: $e')),
+        );
       }
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   Widget _buildSessionsList(List<Map<String, dynamic>> sessions) {
+    if (sessions.isEmpty) {
+      return const Center(child: Text('No sessions'));
+    }
+
     return ListView.builder(
       itemCount: sessions.length,
       itemBuilder: (context, i) {
         final s = sessions[i];
-        final sessionId = s['id'] as String;
+        final sessionId = s['id'] as String? ?? 'session_$i';
         final title =
             s['title'] as String? ?? s['venue_type'] as String? ?? 'Session';
 
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: InkWell(
+        return Card(
+          margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: ListTile(
+            title: Text(title),
+            subtitle: Text(
+              s['description'] as String? ?? s['status'] as String? ?? '',
+            ),
+            trailing: const Icon(Icons.arrow_forward),
             onTap: () {
               final parentUid = _auth.currentUser?.uid;
               if (parentUid == null) {
@@ -188,73 +255,10 @@ class _ChildHomeState extends State<ChildHome>
                 context,
                 '/storybook?parentUid=$parentUid&childId=$_childId&sessionId=$sessionId',
               ).then((_) {
+                // Refresh session lists when returning from storybook
                 _loadSessions();
               });
             },
-            borderRadius: BorderRadius.circular(24.0),
-            child: Container(
-              padding: const EdgeInsets.all(20.0),
-              decoration: BoxDecoration(
-                color: AppColors.skyCloud,
-                borderRadius: BorderRadius.circular(24.0),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.skyNightNavy.withValues(alpha: 0.1),
-                    blurRadius: 8,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: AppColors.skyMorning,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.skyDayBlue, width: 2),
-                    ),
-                    child: const Center(
-                      child: Icon(
-                        Icons.star_rounded,
-                        color: AppColors.skyNightNavy,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.skyNightNavy,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          s['description'] as String? ??
-                              s['status'] as String? ??
-                              '',
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: AppColors.skyTwilight,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    color: AppColors.skyDayBlue,
-                  ),
-                ],
-              ),
-            ),
           ),
         );
       },
@@ -263,235 +267,67 @@ class _ChildHomeState extends State<ChildHome>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: Text(
-          _childName == null ? 'Welcome!' : 'Hi $_childName!',
-          style: const TextStyle(
-            color: AppColors.skyCloud,
-            fontWeight: FontWeight.bold,
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_childName == null ? 'Child Home' : 'Child: $_childName'),
+          actions: [
+            IconButton(
+              tooltip: 'Switch to Parent Mode',
+              icon: const Icon(Icons.switch_left),
+              onPressed: () {
+                Navigator.pushNamed(context, '/pin');
+              },
+            ),
+          ],
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Active'),
+              Tab(text: 'Archive'),
+            ],
           ),
         ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        centerTitle: true,
-        iconTheme: const IconThemeData(color: AppColors.skyCloud),
-        actions: [
-          IconButton(
-            tooltip: 'Switch to Parent Mode',
-            icon: const Icon(Icons.switch_left, size: 28),
-            onPressed: () {
-              Navigator.pushNamed(context, '/pin');
-            },
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Stack(
-        children: [
-          // Thematic Background (Cosmic/Space feel)
-          Container(
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF1E2A4F), // Deep space blue
-                  Color(0xFF3B2F5D), // Purple nebula
-                  Color(0xFF2C3E6B), // Night navy
-                ],
-              ),
-            ),
-          ),
-
-          // Calming repeating animation to give a sense of attraction/accomplishment
-          Positioned(
-            top: 100,
-            right: -20,
-            child: FadeTransition(
-              opacity: Tween<double>(
-                begin: 0.3,
-                end: 0.7,
-              ).animate(_animationController),
-              child: const Icon(
-                Icons.star_rounded,
-                size: 180,
-                color: AppColors.skyMorning,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: 200,
-            left: -30,
-            child: FadeTransition(
-              opacity: Tween<double>(
-                begin: 0.2,
-                end: 0.6,
-              ).animate(_animationController),
-              child: const Icon(
-                Icons.star_rounded,
-                size: 140,
-                color: AppColors.skyDayBlue,
-              ),
-            ),
-          ),
-
-          // Blur effect over the background to reduce stimulation
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-            child: Container(color: Colors.white.withValues(alpha: 0.1)),
-          ),
-
-          SafeArea(
-            child: _loading
-                ? const Center(
-                    child: CircularProgressIndicator(color: AppColors.skyCloud),
-                  )
-                : (_childId == null
-                      ? Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text(
-                                'No child selected.',
-                                style: TextStyle(
-                                  color: AppColors.skyCloud,
-                                  fontSize: 18,
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-                              ElevatedButton.icon(
-                                onPressed: () => Navigator.pushNamed(
-                                  context,
-                                  '/select_child',
-                                ),
-                                icon: const Icon(
-                                  Icons.person,
-                                  color: AppColors.skyNightNavy,
-                                ),
-                                label: const Text(
-                                  'Select Child',
-                                  style: TextStyle(
-                                    color: AppColors.skyNightNavy,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.skyCloud,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 12,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(24),
-                                  ),
-                                ),
-                              ),
-                            ],
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : (_childId == null
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('No child selected.'),
+                          const SizedBox(height: 12),
+                          ElevatedButton(
+                            onPressed: () =>
+                                Navigator.pushNamed(context, '/select_child'),
+                            child: const Text('Select Child'),
                           ),
-                        )
-                      : Column(
-                          children: [
-                            Expanded(
-                              child: DefaultTabController(
-                                length: 2,
-                                child: Column(
-                                  children: [
-                                    Container(
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 24,
-                                        vertical: 16,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.skyCloud.withValues(
-                                          alpha: 0.3,
-                                        ),
-                                        borderRadius: BorderRadius.circular(24),
-                                      ),
-                                      child: TabBar(
-                                        padding: const EdgeInsets.all(4),
-                                        indicatorSize: TabBarIndicatorSize.tab,
-                                        dividerColor: Colors.transparent,
-                                        indicator: BoxDecoration(
-                                          color: AppColors.skyCloud,
-                                          borderRadius: BorderRadius.circular(
-                                            24,
-                                          ),
-                                        ),
-                                        labelColor: AppColors.skyNightNavy,
-                                        unselectedLabelColor:
-                                            AppColors.skyCloud,
-                                        labelStyle: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
-                                        ),
-                                        unselectedLabelStyle: const TextStyle(
-                                          fontWeight: FontWeight.normal,
-                                          fontSize: 16,
-                                        ),
-                                        tabs: const [
-                                          Tab(text: 'Active Games'),
-                                          Tab(text: 'Past Games'),
-                                        ],
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: TabBarView(
-                                        children: [
-                                          // Active Tab
-                                          _activeSessions.isEmpty
-                                              ? const Center(
-                                                  child: Text(
-                                                    'No active sessions.',
-                                                    style: TextStyle(
-                                                      color: AppColors.skyCloud,
-                                                      fontSize: 18,
-                                                    ),
-                                                  ),
-                                                )
-                                              : _buildSessionsList(
-                                                  _activeSessions,
-                                                ),
-                                          // Archive Tab
-                                          _completedSessions.isEmpty
-                                              ? const Center(
-                                                  child: Text(
-                                                    'No completed sessions.',
-                                                    style: TextStyle(
-                                                      color: AppColors.skyCloud,
-                                                      fontSize: 18,
-                                                    ),
-                                                  ),
-                                                )
-                                              : _buildSessionsList(
-                                                  _completedSessions,
-                                                ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        )),
-          ),
-        ],
+                        ],
+                      ),
+                    )
+                  : TabBarView(
+                      children: [
+                        // Active Tab
+                        _activeSessions.isEmpty
+                            ? const Center(child: Text('No active sessions.'))
+                            : _buildSessionsList(_activeSessions),
+                        // Archive Tab
+                        _completedSessions.isEmpty
+                            ? const Center(
+                                child: Text('No completed sessions.'),
+                              )
+                            : _buildSessionsList(_completedSessions),
+                      ],
+                    )),
+        floatingActionButton: _childId != null
+            ? FloatingActionButton.extended(
+                onPressed: _generateStory,
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Generate Story'),
+                tooltip: 'Generate a new story with AI',
+              )
+            : null,
       ),
-      floatingActionButton: _childId != null
-          ? FloatingActionButton.extended(
-              onPressed: _generateStory,
-              backgroundColor: AppColors.skyMorning,
-              foregroundColor: AppColors.skyNightNavy,
-              icon: const Icon(Icons.auto_awesome),
-              label: const Text(
-                'New Game',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              tooltip: 'Generate a new story with AI',
-            )
-          : null,
     );
   }
 }
