@@ -151,11 +151,17 @@ class GenerativeAIService {
 
   static final Map<String, dynamic> _gameSummarySchema = {
     'type': 'object',
-    'required': ['performance_stats', 'recommendations', 'narrative'],
+    'required': [
+      'performance_stats',
+      'recommendations',
+      'narrative',
+      'domain_insights',
+    ],
     'properties': {
       'performance_stats': {'type': 'string'},
       'recommendations': {'type': 'string'},
       'narrative': {'type': 'string'},
+      'domain_insights': {'type': 'string'},
     },
   };
 
@@ -515,10 +521,13 @@ class GenerativeAIService {
   ) {
     // ALL characters with full descriptions (for neural consistency)
     final allCharactersBlock = outline.characters
-        .map((c) => '''${c.name}:
+        .map(
+          (c) =>
+              '''${c.name}:
   - Appearance: ${c.appearance}
   - Personality: ${c.personality}
-  - Role: ${c.role}''')
+  - Role: ${c.role}''',
+        )
         .join('\n\n');
 
     // Find which characters appear in this narrative
@@ -530,8 +539,8 @@ class GenerativeAIService {
     final featuredCharactersBlock = charactersOnThisPage.isEmpty
         ? 'All characters as they appear in the narrative'
         : charactersOnThisPage
-            .map((c) => '- ${c.name}: ${c.appearance}')
-            .join('\n');
+              .map((c) => '- ${c.name}: ${c.appearance}')
+              .join('\n');
 
     return '''${outline.artStyleInstruction}
 
@@ -1624,29 +1633,60 @@ Generate the story now:
         ? 'decreasing'
         : 'stable';
 
+    // Compute domain scores summary string for the prompt
+    final languageLiteracy = avgAccuracy;
+    final fineMotorScore = avgTracingCompletion;
+    final comprehensionScore = tapAccuracy;
+    final domainScoresSummary =
+        '''
+Development Domain Scores (0–100, derived from game data):
+- Language & Literacy: ${languageLiteracy.toStringAsFixed(0)}/100  (word accuracy — recognising, reading, decoding)
+- Fine Motor Skills:   ${fineMotorScore.toStringAsFixed(0)}/100  (tracing completion — pencil grip, hand-eye coordination)
+- Comprehension:       ${comprehensionScore.toStringAsFixed(0)}/100  (tap-question accuracy — understanding meaning, not just recall)
+- Persistence & Grit: (see retry behaviour in data — not pre-computed; infer from accuracy vs difficulty)
+- Attention Span:      (infer from pace and session completion)
+- Learning Growth:     (infer from difficulty progression: $difficultyProgression, level $minDifficulty → $maxDifficulty)''';
+
     final prompt =
         '''
-Analyze this child's vocabulary learning performance (Trace + Confirm game) and provide structured feedback.
+You are an early-childhood development specialist producing a parent dashboard report.
 
-Child's Name: $childName
-Language: $language
-Games Played: ${gameMetrics.length}
-Total Words Practiced: $totalWords
-Correct Answers: $correctWords
-Overall Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
+Child: $childName
+Game: Vocabulary Trace + Confirm (child traces dotted words, then selects correct meaning from 3 options)
+Sessions analysed: ${gameMetrics.length}
+Total words practised: $totalWords | Correct: $correctWords | Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
+Difficulty: Level $minDifficulty → $maxDifficulty ($difficultyProgression)
+Practice time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
 
-Trace + Confirm Metrics:
-- Average Tracing Completion: ${avgTracingCompletion.toStringAsFixed(1)}%
-- Tap Question Accuracy: ${tapAccuracy.toStringAsFixed(1)}%
-- Difficulty Progression: $difficultyProgression (from level $minDifficulty to $maxDifficulty)
-- Total Practice Time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
+$domainScoresSummary
 
-Game Format: The child traces dotted words with their finger (motor engagement), then validates understanding by selecting the correct word from 3 options (cognitive recognition).
+Generate FOUR fields. ALL sections except narrative must be in ENGLISH.
 
-Generate structured feedback with three fields:
-- performance_stats: Summary of both tracing motor skills and cognitive recognition accuracy, patterns observed, difficulty progression
-- recommendations: 2-3 specific focus areas (e.g., tracing completion vs. recognition gaps), suggested practice types, frequency or difficulty adjustments
-- narrative: 2-3 warm encouraging sentences in $language addressed to $childName by name, highlighting strengths in tracing or recognition specifically
+performance_stats:
+  Plain-language 3–5 sentence summary of the child\'s performance.
+  Reference the domain scores. Highlight both strengths and areas to grow.
+  No bullet points. Suitable for a parent with no educational background.
+
+recommendations:
+  Provide 3–4 concrete digital parenting guidance actions.
+  Grounded in positive parenting, responsive parenting, and early-literacy research.
+  Each action should be practical and offline (not just "play more games").
+  Reference which domain score motivates each action.
+  Use a clear bullet or numbered format.
+  Example tone: "Because fine motor scores are below 60, try 10 minutes of playdough
+  or dot-to-dot drawing together before a screen session."
+
+domain_insights:
+  One sentence per domain (max 6 domains) explaining what that score means for
+  the child\'s real-world learning in plain parent language.
+  Format: "Domain Name (score/100): what it means."
+  Example: "Fine Motor Skills (72/100): Your child traces letters with good
+  control — this skill supports handwriting readiness."
+
+narrative:
+  2–3 warm, encouraging sentences written in $language, addressed directly to
+  $childName by name. Celebrate a specific strength from the data. No parenting
+  advice here — this is for the child to hear.
 ''';
 
     try {
@@ -1666,7 +1706,7 @@ Generate structured feedback with three fields:
           'generationConfig': {
             'temperature': 0.7,
             'topP': 0.95,
-            'maxOutputTokens': 1024,
+            'maxOutputTokens': 1536,
             'responseMimeType': 'application/json',
             'responseSchema': _gameSummarySchema,
           },

@@ -3,6 +3,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// Aggregated metrics snapshot from multiple game sessions.
 ///
 /// Used to provide at-a-glance performance data for summaries.
+/// [skillScores] maps early-childhood development domain keys to scores 0–100:
+///   language_literacy, fine_motor, comprehension,
+///   persistence, attention_span, learning_growth
 class MetricsSnapshot {
   final int totalGames;
   final int totalWords;
@@ -15,6 +18,9 @@ class MetricsSnapshot {
   final DateTime? periodStart;
   final DateTime? periodEnd;
 
+  /// Development domain scores (0–100) used for the skills radar chart.
+  final Map<String, double> skillScores;
+
   MetricsSnapshot({
     required this.totalGames,
     required this.totalWords,
@@ -26,10 +32,20 @@ class MetricsSnapshot {
     required this.failedWords,
     this.periodStart,
     this.periodEnd,
+    this.skillScores = const {},
   });
 
   /// Create from Firestore document.
   factory MetricsSnapshot.fromMap(Map<String, dynamic> map) {
+    // Deserialise skill_scores: stored as Map<String, dynamic> in Firestore
+    Map<String, double> skillScores = const {};
+    final rawSkills = map['skill_scores'];
+    if (rawSkills is Map) {
+      skillScores = rawSkills.map(
+        (k, v) => MapEntry(k.toString(), (v as num?)?.toDouble() ?? 0.0),
+      );
+    }
+
     return MetricsSnapshot(
       totalGames: map['total_games'] as int? ?? 0,
       totalWords: map['total_words'] as int? ?? 0,
@@ -41,6 +57,7 @@ class MetricsSnapshot {
       failedWords: map['failed_words'] as int? ?? 0,
       periodStart: _parseDateTime(map['period_start']),
       periodEnd: _parseDateTime(map['period_end']),
+      skillScores: skillScores,
     );
   }
 
@@ -74,6 +91,7 @@ class MetricsSnapshot {
     'failed_words': failedWords,
     'period_start': periodStart,
     'period_end': periodEnd,
+    'skill_scores': skillScores,
   };
 
   /// Difficulty level as string.

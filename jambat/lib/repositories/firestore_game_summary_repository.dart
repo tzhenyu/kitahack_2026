@@ -193,7 +193,16 @@ class FirestoreGameSummaryRepository implements GameSummaryRepository {
   /// Aggregate metrics from list of game log maps.
   ///
   /// Combines data from multiple games to create a holistic view of
-  /// child's performance: average accuracy, difficulty progression, total time, etc.
+  /// child's performance: average accuracy, difficulty progression, total time,
+  /// and six early-childhood development domain scores (0–100) for the radar chart.
+  ///
+  /// Domain derivations (from EYFS / HighScope frameworks):
+  /// - language_literacy   → overall word accuracy %
+  /// - fine_motor          → average tracing completion %
+  /// - comprehension       → tap (multiple-choice) accuracy %
+  /// - persistence         → success rate on words that required retries
+  /// - attention_span      → time-efficiency per word vs. 15 s optimal target
+  /// - learning_growth     → difficulty progression blended with end level
   MetricsSnapshot _aggregateMetrics(List<Map<String, dynamic>> gameLogs) {
     int totalWords = 0;
     int correctWords = 0;
@@ -202,6 +211,16 @@ class FirestoreGameSummaryRepository implements GameSummaryRepository {
     int maxDifficulty = 1;
     int totalDurationSeconds = 0;
     double totalAccuracy = 0;
+
+    // For skill score computation
+    double totalTracingCompletion = 0;
+    int tracingCount = 0;
+    int tapCorrect = 0;
+    int tapTotal = 0;
+    int retrySuccessCount = 0;
+    int retryAttemptedCount = 0;
+    double totalTimeEfficiency = 0;
+    int timeEfficiencyCount = 0;
 
     for (final log in gameLogs) {
       totalWords += log['total_words'] as int? ?? 0;
@@ -215,11 +234,86 @@ class FirestoreGameSummaryRepository implements GameSummaryRepository {
 
       if (startLevel < minDifficulty) minDifficulty = startLevel;
       if (endLevel > maxDifficulty) maxDifficulty = endLevel;
+
+      final wordsDetail = log['words_detail'] as List<dynamic>? ?? [];
+      for (final word in wordsDetail) {
+        // Fine motor: tracing completion
+        final tracing =
+            (word['tracing_completion_percentage'] as num?)?.toDouble() ?? 0.0;
+        if (tracing > 0) {
+          totalTracingCompletion += tracing;
+          tracingCount++;
+        }
+
+        // Comprehension: tap answer multiple-choice
+        tapTotal++;
+        if (word['tap_answer_correct'] as bool? ?? false) tapCorrect++;
+
+        // Persistence: words where retries occurred
+        final retries = (word['retry_count'] as int?) ?? 0;
+        if (retries > 0) {
+          retryAttemptedCount++;
+          if (word['success'] as bool? ?? false) retrySuccessCount++;
+        }
+
+        // Attention span: time efficiency (optimal = 15 s per word)
+        final timeTaken = (word['time_taken_seconds'] as int?) ?? 0;
+        if (timeTaken > 0) {
+          const optimalTime = 15;
+          final efficiency =
+              (1.0 - (timeTaken - optimalTime).abs() / optimalTime).clamp(
+                0.0,
+                1.0,
+              );
+          totalTimeEfficiency += efficiency * 100;
+          timeEfficiencyCount++;
+        }
+      }
     }
 
     final avgAccuracy = gameLogs.isNotEmpty
         ? (totalAccuracy / gameLogs.length).toDouble()
         : 0.0;
+
+    // Compute the 6 domain scores -------------------------------------------
+    final languageLiteracy = avgAccuracy.clamp(0.0, 100.0);
+
+    final fineMotor = tracingCount > 0
+        ? (totalTracingCompletion / tracingCount).clamp(0.0, 100.0)
+        : languageLiteracy * 0.8; // graceful fallback
+
+    final comprehension = tapTotal > 0
+        ? (tapCorrect / tapTotal * 100).clamp(0.0, 100.0)
+        : languageLiteracy;
+
+    final persistence = retryAttemptedCount > 0
+        ? (retrySuccessCount / retryAttemptedCount * 100).clamp(0.0, 100.0)
+        : languageLiteracy; // no retries recorded → use accuracy as proxy
+
+    final attentionSpan = timeEfficiencyCount > 0
+        ? (totalTimeEfficiency / timeEfficiencyCount).clamp(0.0, 100.0)
+        : 60.0; // neutral default when no timing data
+
+    // Blend difficulty progression (qualitative) + end level (quantitative)
+    final progressionBase = maxDifficulty > minDifficulty
+        ? 100.0
+        : maxDifficulty < minDifficulty
+        ? 30.0
+        : 60.0;
+    final endLevelContrib = (maxDifficulty / 3.0) * 40;
+    final learningGrowth = (progressionBase * 0.6 + endLevelContrib).clamp(
+      0.0,
+      100.0,
+    );
+
+    final skillScores = {
+      'language_literacy': languageLiteracy,
+      'fine_motor': fineMotor,
+      'comprehension': comprehension,
+      'persistence': persistence,
+      'attention_span': attentionSpan,
+      'learning_growth': learningGrowth,
+    };
 
     return MetricsSnapshot(
       totalGames: gameLogs.length,
@@ -230,8 +324,9 @@ class FirestoreGameSummaryRepository implements GameSummaryRepository {
       totalDurationSeconds: totalDurationSeconds,
       correctWords: correctWords,
       failedWords: failedWords,
-      periodStart: DateTime.now().subtract(Duration(days: 7)),
+      periodStart: DateTime.now().subtract(const Duration(days: 7)),
       periodEnd: DateTime.now(),
+      skillScores: skillScores,
     );
   }
 }

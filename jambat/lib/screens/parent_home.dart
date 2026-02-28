@@ -62,6 +62,7 @@ class _ParentHomeState extends State<ParentHome> {
           parentUid: parentUid,
           childId: childId,
           childName: childName,
+          shouldGenerateFresh: true,
         ),
       ),
     );

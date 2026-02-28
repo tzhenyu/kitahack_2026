@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../view_models/game_summary_view_model.dart';
 import '../theme/app_colors.dart';
+import '../widgets/skill_radar_chart.dart';
 
 /// Screen for displaying AI-generated game summaries.
 ///
@@ -14,12 +14,14 @@ class GameSummaryScreen extends StatefulWidget {
   final String parentUid;
   final String childId;
   final String childName;
+  final bool shouldGenerateFresh;
 
   const GameSummaryScreen({
     super.key,
     required this.parentUid,
     required this.childId,
     required this.childName,
+    this.shouldGenerateFresh = false,
   });
 
   @override
@@ -30,7 +32,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
   @override
   void initState() {
     super.initState();
-    // Load latest summary on screen load
+    // Load or generate summary on screen load
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadSummary();
     });
@@ -38,10 +40,22 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
 
   void _loadSummary() {
     final viewModel = context.read<GameSummaryViewModel>();
-    viewModel.loadLatestSummary(
-      parentUid: widget.parentUid,
-      childId: widget.childId,
-    );
+
+    if (widget.shouldGenerateFresh) {
+      // Generate fresh summary directly
+      viewModel.generateSummary(
+        parentUid: widget.parentUid,
+        childId: widget.childId,
+        childName: widget.childName,
+        gameLimit: 10,
+      );
+    } else {
+      // Load latest cached summary
+      viewModel.loadLatestSummary(
+        parentUid: widget.parentUid,
+        childId: widget.childId,
+      );
+    }
   }
 
   void _generateNewSummary() {
@@ -127,7 +141,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                 );
               }
 
-              // Error state
+              // Error state - try to show cached summary as fallback
               if (viewModel.errorMessage != null) {
                 return Center(
                   child: Column(
@@ -149,7 +163,15 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                       ),
                       const SizedBox(height: 24.0),
                       ElevatedButton(
-                        onPressed: _generateNewSummary,
+                        onPressed: () {
+                          // Try to load cached summary as fallback
+                          final viewModel = context
+                              .read<GameSummaryViewModel>();
+                          viewModel.loadLatestSummary(
+                            parentUid: widget.parentUid,
+                            childId: widget.childId,
+                          );
+                        },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.skyCloud,
                           foregroundColor: AppColors.skyNightNavy,
@@ -160,7 +182,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                             ),
                           ),
                         ),
-                        child: const Text('Try Again'),
+                        child: const Text('View Cached Summary'),
                       ),
                     ],
                   ),
@@ -231,7 +253,7 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header with metadata
+                    // Skills radar chart
                     Card(
                       color: AppColors.skyCloud,
                       elevation: 1,
@@ -243,53 +265,34 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Summary Generated',
-                                        style: TextStyle(
-                                          fontSize: 12.0,
-                                          color: AppColors.skyTwilight,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4.0),
-                                      Text(
-                                        DateFormat(
-                                          'MMM d, yyyy h:mm a',
-                                        ).format(summary.generatedAt),
-                                        style: const TextStyle(
-                                          fontSize: 14.0,
-                                          color: AppColors.skyNightNavy,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.skyMorning,
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: Text(
-                                    '${summary.gameCount} games',
-                                    style: const TextStyle(
-                                      color: AppColors.skyNightNavy,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            const Text(
+                              '🕹️ Skills Snapshot',
+                              style: TextStyle(
+                                fontSize: 18.0,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.skyNightNavy,
+                              ),
+                            ),
+                            const SizedBox(height: 4.0),
+                            const Text(
+                              'What your child is developing',
+                              style: TextStyle(
+                                fontSize: 13.0,
+                                color: AppColors.skyTwilight,
+                              ),
+                            ),
+                            const SizedBox(height: 16.0),
+                            SkillRadarChart(
+                              scores: metrics?.skillScores ?? const {},
+                            ),
+                            const SizedBox(height: 8.0),
+                            Text(
+                              'Tap each badge for details  •  Based on ${summary.gameCount} game${summary.gameCount == 1 ? '' : 's'}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.skyTwilight,
+                              ),
+                              textAlign: TextAlign.center,
                             ),
                           ],
                         ),
@@ -297,35 +300,34 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
                     ),
                     const SizedBox(height: 16.0),
 
-                    // Narrative section
-                    if (summary.content?.narrative.isNotEmpty ?? false)
-                      _buildSection(
-                        title: '🎯 Progress Story',
-                        content: summary.content!.narrative,
-                        backgroundColor: Colors.amber[50],
-                      ),
-                    const SizedBox(height: 16.0),
-
-                    // Performance stats section
+                    // Performance stats
                     if (metrics != null) _buildStatsSection(metrics),
                     const SizedBox(height: 16.0),
 
-                    // Recommendations section
+                    // Domain insights — plain-language explanation of scores
+                    if (summary.content?.domainInsights.isNotEmpty ?? false)
+                      _buildDomainInsightsSection(
+                        summary.content!.domainInsights,
+                      ),
+                    if (summary.content?.domainInsights.isNotEmpty ?? false)
+                      const SizedBox(height: 16.0),
+
+                    // Parenting insights (AI recommendations, always English)
                     if (summary.content?.recommendations.isNotEmpty ?? false)
                       _buildSection(
-                        title: '💡 Recommendations',
+                        title: '🌱 Parenting Insights',
                         content: summary.content!.recommendations,
                         backgroundColor: Colors.green[50],
                       ),
                     const SizedBox(height: 24.0),
 
-                    // Generate New Summary button
+                    // Refresh Summary button
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
                         onPressed: _generateNewSummary,
                         icon: const Icon(Icons.refresh),
-                        label: const Text('Generate New Summary'),
+                        label: const Text('Refresh Summary'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.skyCloud,
                           foregroundColor: AppColors.skyNightNavy,
@@ -379,6 +381,45 @@ class _GameSummaryScreenState extends State<GameSummaryScreen> {
               style: const TextStyle(
                 fontSize: 15.0,
                 height: 1.6,
+                color: AppColors.skyNightNavy,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Build domain insights card with plain-language explanations for parents.
+  Widget _buildDomainInsightsSection(String insights) {
+    return Card(
+      color: Colors.blue[50],
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
+      child: Padding(
+        padding: const EdgeInsets.all(20.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '💡 What the Numbers Mean',
+              style: TextStyle(
+                fontSize: 18.0,
+                fontWeight: FontWeight.bold,
+                color: AppColors.skyNightNavy,
+              ),
+            ),
+            const SizedBox(height: 4.0),
+            const Text(
+              'A plain-language guide to each skill score',
+              style: TextStyle(fontSize: 13.0, color: AppColors.skyTwilight),
+            ),
+            const SizedBox(height: 12.0),
+            Text(
+              insights,
+              style: const TextStyle(
+                fontSize: 14.5,
+                height: 1.65,
                 color: AppColors.skyNightNavy,
               ),
             ),
