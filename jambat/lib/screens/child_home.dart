@@ -226,52 +226,50 @@ class _ChildHomeState extends State<ChildHome> {
   /// Show exit confirmation dialog using Calm Sky design.
   Future<bool> _showExitConfirmation() async {
     return await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.skyCloud,
-        title: const Text(
-          'Put down your phone?',
-          style: TextStyle(
-            color: AppColors.skyNightNavy,
-            fontSize: 18.0,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        content: const Text(
-          'It\'s time to spend time with your family! You can come back anytime.',
-          style: TextStyle(
-            color: AppColors.skyTwilight,
-            fontSize: 14.0,
-          ),
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16.0),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text(
-              'Keep Playing',
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            backgroundColor: AppColors.skyCloud,
+            title: const Text(
+              'Put down your phone?',
               style: TextStyle(
-                color: AppColors.skyDayBlue,
+                color: AppColors.skyNightNavy,
+                fontSize: 18.0,
                 fontWeight: FontWeight.w600,
               ),
             ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              'Exit',
-              style: TextStyle(
-                color: AppColors.skyError,
-                fontWeight: FontWeight.w600,
-              ),
+            content: const Text(
+              'It\'s time to spend time with your family! You can come back anytime.',
+              style: TextStyle(color: AppColors.skyTwilight, fontSize: 14.0),
             ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16.0),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text(
+                  'Keep Playing',
+                  style: TextStyle(
+                    color: AppColors.skyDayBlue,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text(
+                  'Exit',
+                  style: TextStyle(
+                    color: AppColors.skyError,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-    ) ?? false;
+        ) ??
+        false;
   }
 
   Widget _buildSessionsList(List<Map<String, dynamic>> sessions) {
@@ -325,7 +323,9 @@ class _ChildHomeState extends State<ChildHome> {
         length: 2,
         child: Scaffold(
           appBar: AppBar(
-            title: Text(_childName == null ? 'Child Home' : 'Child: $_childName'),
+            title: Text(
+              _childName == null ? 'Child Home' : 'Child: $_childName',
+            ),
             actions: [
               IconButton(
                 tooltip: 'Switch to Parent Mode',

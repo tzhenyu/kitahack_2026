@@ -223,8 +223,9 @@ class _ChatScreenState extends State<ChatScreen> {
                               borderRadius: BorderRadius.circular(16.0),
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.skyNightNavy
-                                      .withOpacity(0.05),
+                                  color: AppColors.skyNightNavy.withOpacity(
+                                    0.05,
+                                  ),
                                   blurRadius: 4.0,
                                   offset: const Offset(0, 2),
                                 ),
@@ -287,7 +288,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             onPressed: viewModel.isLoading
                                 ? null
                                 : () =>
-                                    context.read<ChatViewModel>().pickImage(),
+                                      context.read<ChatViewModel>().pickImage(),
                           ),
                         Expanded(
                           child: TextField(
@@ -336,8 +337,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             Icons.send,
                             color: AppColors.skyDayBlue,
                           ),
-                          onPressed: viewModel.isLoading ||
-                                  viewModel.preferencesSaved
+                          onPressed:
+                              viewModel.isLoading || viewModel.preferencesSaved
                               ? null
                               : _sendMessage,
                         ),
