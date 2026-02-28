@@ -80,22 +80,20 @@ class _ChildHomeState extends State<ChildHome> {
         backgroundColor: AppColors.skyCloud,
         title: Text(
           'Generating Story',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            color: AppColors.skyNightNavy,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(color: AppColors.skyNightNavy),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircularProgressIndicator(
-              color: AppColors.skyLavender,
-            ),
+            CircularProgressIndicator(color: AppColors.skyLavender),
             const SizedBox(height: 16),
             Text(
               'Creating your personalized story...',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: AppColors.skyTwilight,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppColors.skyTwilight),
               textAlign: TextAlign.center,
             ),
           ],
@@ -245,9 +243,9 @@ class _ChildHomeState extends State<ChildHome> {
       return Center(
         child: Text(
           'No sessions',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: AppColors.skyTwilight,
-          ),
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: AppColors.skyTwilight),
         ),
       );
     }
@@ -269,7 +267,10 @@ class _ChildHomeState extends State<ChildHome> {
             borderRadius: BorderRadius.circular(16),
           ),
           child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 8,
+            ),
             title: Text(
               title,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -279,14 +280,11 @@ class _ChildHomeState extends State<ChildHome> {
             ),
             subtitle: Text(
               s['description'] as String? ?? s['status'] as String? ?? '',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: AppColors.skyTwilight,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.skyTwilight),
             ),
-            trailing: Icon(
-              Icons.arrow_forward,
-              color: AppColors.skyTwilight,
-            ),
+            trailing: Icon(Icons.arrow_forward, color: AppColors.skyTwilight),
             onTap: () {
               final parentUid = _auth.currentUser?.uid;
               if (parentUid == null) {
@@ -332,7 +330,10 @@ class _ChildHomeState extends State<ChildHome> {
               children: [
                 // Custom header with title and mode switch button
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 16,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -341,17 +342,17 @@ class _ChildHomeState extends State<ChildHome> {
                         children: [
                           Text(
                             'Child Home',
-                            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                              color: AppColors.skyNightNavy,
-                              fontWeight: FontWeight.w600,
-                            ),
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(
+                                  color: AppColors.skyNightNavy,
+                                  fontWeight: FontWeight.w600,
+                                ),
                           ),
                           if (_childName != null)
                             Text(
                               _childName!,
-                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                color: AppColors.skyTwilight,
-                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: AppColors.skyTwilight),
                             ),
                         ],
                       ),
@@ -361,7 +362,10 @@ class _ChildHomeState extends State<ChildHome> {
                           decoration: BoxDecoration(
                             color: AppColors.skyCloud,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.skyTwilight, width: 1),
+                            border: Border.all(
+                              color: AppColors.skyTwilight,
+                              width: 1,
+                            ),
                           ),
                           child: IconButton(
                             icon: const Icon(Icons.switch_left),
@@ -404,23 +408,36 @@ class _ChildHomeState extends State<ChildHome> {
                                   children: [
                                     Text(
                                       'No child selected.',
-                                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                        color: AppColors.skyNightNavy,
-                                      ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyLarge
+                                          ?.copyWith(
+                                            color: AppColors.skyNightNavy,
+                                          ),
                                     ),
                                     const SizedBox(height: 24),
                                     ElevatedButton(
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: AppColors.skyCloud,
                                         foregroundColor: AppColors.skyNightNavy,
-                                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 32,
+                                          vertical: 12,
+                                        ),
                                         shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(24),
-                                          side: BorderSide(color: AppColors.skyTwilight, width: 1),
+                                          borderRadius: BorderRadius.circular(
+                                            24,
+                                          ),
+                                          side: BorderSide(
+                                            color: AppColors.skyTwilight,
+                                            width: 1,
+                                          ),
                                         ),
                                       ),
-                                      onPressed: () =>
-                                          Navigator.pushNamed(context, '/select_child'),
+                                      onPressed: () => Navigator.pushNamed(
+                                        context,
+                                        '/select_child',
+                                      ),
                                       child: const Text('Select Child'),
                                     ),
                                   ],
@@ -433,9 +450,12 @@ class _ChildHomeState extends State<ChildHome> {
                                       ? Center(
                                           child: Text(
                                             'No active sessions.',
-                                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                              color: AppColors.skyTwilight,
-                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium
+                                                ?.copyWith(
+                                                  color: AppColors.skyTwilight,
+                                                ),
                                           ),
                                         )
                                       : _buildSessionsList(_activeSessions),
@@ -444,9 +464,12 @@ class _ChildHomeState extends State<ChildHome> {
                                       ? Center(
                                           child: Text(
                                             'No completed sessions.',
-                                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                              color: AppColors.skyTwilight,
-                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium
+                                                ?.copyWith(
+                                                  color: AppColors.skyTwilight,
+                                                ),
                                           ),
                                         )
                                       : _buildSessionsList(_completedSessions),
