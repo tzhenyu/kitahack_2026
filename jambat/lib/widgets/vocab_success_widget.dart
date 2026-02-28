@@ -43,7 +43,11 @@ class VocabSuccessWidget extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Icon(Icons.celebration, size: 48.0, color: Colors.green[600]),
+                      Icon(
+                        Icons.celebration,
+                        size: 48.0,
+                        color: Colors.green[600],
+                      ),
                       const SizedBox(height: 8.0),
 
                       const Text(
@@ -75,7 +79,10 @@ class VocabSuccessWidget extends StatelessWidget {
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12.0, color: Colors.grey[800]),
+                        style: TextStyle(
+                          fontSize: 12.0,
+                          color: Colors.grey[800],
+                        ),
                       ),
                       const SizedBox(height: 6.0),
 

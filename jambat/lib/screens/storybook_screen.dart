@@ -105,32 +105,6 @@ class _StorybookScreenState extends State<StorybookScreen> {
       child: Scaffold(
         backgroundColor: Colors.black,
         extendBodyBehindAppBar: true,
-        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-        floatingActionButton: Consumer<StoryViewModel>(
-          builder: (ctx, vm, _) {
-            final hasAudio =
-                vm.currentPage?.audioUrl != null &&
-                vm.currentPage!.audioUrl!.isNotEmpty;
-            if (!hasAudio) return const SizedBox.shrink();
-            return Material(
-              color: Colors.black45,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: vm.isPlaying ? vm.pauseAudio : vm.playAudio,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: AnimatedIcon(
-                    icon: AnimatedIcons.play_pause,
-                    progress: AlwaysStoppedAnimation(vm.isPlaying ? 1.0 : 0.0),
-                    color: Colors.white,
-                    size: 28,
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
         body: Consumer<StoryViewModel>(
           builder: (context, viewModel, _) {
             // Handle narrative generation failure with snackbar + auto-pop
@@ -339,6 +313,46 @@ class _StoryContent extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+        ),
+
+        // Audio play/pause button (top-right) with highlighting
+        Positioned(
+          top: MediaQuery.of(context).padding.top + 8,
+          right: 8,
+          child: Consumer<StoryViewModel>(
+            builder: (context, vm, _) {
+              final hasAudio =
+                  vm.currentPage?.audioUrl != null &&
+                  vm.currentPage!.audioUrl!.isNotEmpty;
+              
+              Logger.info(
+                'Audio button check - Page ${vm.currentPageIndex}: '
+                'audioUrl=${vm.currentPage?.audioUrl ?? "NULL"}, '
+                'hasAudio=$hasAudio',
+              );
+              
+              if (!hasAudio) return const SizedBox.shrink();
+              return Material(
+                color: Colors.black45,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: vm.isPlaying ? vm.pauseAudio : vm.playAudio,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: AnimatedIcon(
+                      icon: AnimatedIcons.play_pause,
+                      progress: AlwaysStoppedAnimation(
+                        vm.isPlaying ? 1.0 : 0.0,
+                      ),
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
 

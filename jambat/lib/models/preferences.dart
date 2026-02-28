@@ -25,7 +25,7 @@ class GamePreferences extends ChildProfile {
     this.preferredDurationMinutes,
     this.favoritedTopics,
     this.enableImages = true,
-    this.enableAudio = false,
+    this.enableAudio = true,
   }) : super(
          id: id,
          name: name,
@@ -46,7 +46,7 @@ class GamePreferences extends ChildProfile {
     int? preferredDurationMinutes,
     List<String>? favoritedTopics,
     bool enableImages = true,
-    bool enableAudio = false,
+    bool enableAudio = true,
   }) {
     return GamePreferences(
       id: profile.id,
@@ -91,7 +91,7 @@ class GamePreferences extends ChildProfile {
           ? null
           : List<String>.from(map['favorited_topics'] as List),
       enableImages: map['enable_images'] as bool? ?? true,
-      enableAudio: map['enable_audio'] as bool? ?? false,
+      enableAudio: map['enable_audio'] as bool? ?? true,
     );
   }
 
