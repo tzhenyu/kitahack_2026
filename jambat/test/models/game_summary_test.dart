@@ -18,6 +18,14 @@ void main() {
         failedWords: 5,
         periodStart: now.subtract(const Duration(days: 7)),
         periodEnd: now,
+        skillScores: {
+          'language_literacy': 85.0,
+          'fine_motor': 70.0,
+          'comprehension': 90.0,
+          'persistence': 60.0,
+          'attention_span': 75.0,
+          'learning_growth': 100.0,
+        },
       );
 
       expect(snapshot.totalGames, 5);
@@ -25,6 +33,8 @@ void main() {
       expect(snapshot.averageAccuracy, 85.5);
       expect(snapshot.startingDifficulty, 1);
       expect(snapshot.endingDifficulty, 3);
+      expect(snapshot.skillScores['language_literacy'], 85.0);
+      expect(snapshot.skillScores['fine_motor'], 70.0);
     });
 
     test('fromMap creates instance correctly', () {
@@ -37,6 +47,7 @@ void main() {
         'total_duration_seconds': 300,
         'correct_words': 13,
         'failed_words': 2,
+        'skill_scores': {'language_literacy': 90.0, 'fine_motor': 65.0},
       };
 
       final snapshot = MetricsSnapshot.fromMap(map);
@@ -44,6 +55,24 @@ void main() {
       expect(snapshot.totalGames, 3);
       expect(snapshot.totalWords, 15);
       expect(snapshot.averageAccuracy, 90.0);
+      expect(snapshot.skillScores['language_literacy'], 90.0);
+      expect(snapshot.skillScores['fine_motor'], 65.0);
+    });
+
+    test('fromMap with missing skill_scores defaults to empty map', () {
+      final map = {
+        'total_games': 1,
+        'total_words': 5,
+        'average_accuracy': 60.0,
+        'starting_difficulty': 1,
+        'ending_difficulty': 1,
+        'total_duration_seconds': 120,
+        'correct_words': 3,
+        'failed_words': 2,
+      };
+
+      final snapshot = MetricsSnapshot.fromMap(map);
+      expect(snapshot.skillScores, isEmpty);
     });
 
     test('toMap returns all fields', () {
@@ -56,6 +85,7 @@ void main() {
         totalDurationSeconds: 600,
         correctWords: 20,
         failedWords: 5,
+        skillScores: {'language_literacy': 85.0},
       );
 
       final map = snapshot.toMap();
@@ -63,6 +93,7 @@ void main() {
       expect(map['total_games'], 5);
       expect(map['total_words'], 25);
       expect(map['average_accuracy'], 85.5);
+      expect(map['skill_scores'], {'language_literacy': 85.0});
     });
 
     test('difficultyProgression returns correct status', () {
@@ -113,6 +144,8 @@ void main() {
         'recommendations':
             '  - Practice more words\n  - Try harder difficulty  ',
         'narrative': 'Excellent progress!',
+        'domain_insights':
+            'Language & Literacy (90/100): Great word recognition.',
       };
 
       final content = SummaryContent.fromYamlMap(yamlMap);
@@ -123,6 +156,10 @@ void main() {
         '- Practice more words\n  - Try harder difficulty',
       );
       expect(content.narrative, 'Excellent progress!');
+      expect(
+        content.domainInsights,
+        'Language & Literacy (90/100): Great word recognition.',
+      );
     });
 
     test('isValid returns true when all sections present', () {
@@ -145,11 +182,21 @@ void main() {
       expect(content.isValid, false);
     });
 
+    test('fromYamlMap defaults domainInsights to empty when missing', () {
+      final content = SummaryContent.fromYamlMap({
+        'performance_stats': 'Stats',
+        'recommendations': 'Recs',
+        'narrative': 'Story',
+      });
+      expect(content.domainInsights, '');
+    });
+
     test('toMap returns all fields', () {
       final content = SummaryContent(
         performanceStats: 'Stats',
         recommendations: 'Recs',
         narrative: 'Story',
+        domainInsights: 'Insights',
       );
 
       final map = content.toMap();
@@ -157,6 +204,7 @@ void main() {
       expect(map['performance_stats'], 'Stats');
       expect(map['recommendations'], 'Recs');
       expect(map['narrative'], 'Story');
+      expect(map['domain_insights'], 'Insights');
     });
   });
 

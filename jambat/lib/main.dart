@@ -46,6 +46,7 @@ import 'services/storage_service.dart';
 import 'services/text_to_speech_service.dart';
 import 'services/vocabulary_difficulty_service.dart';
 import 'services/chat_services.dart';
+import 'services/location_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -59,7 +60,7 @@ Future<void> main() async {
   if (kDebugMode) {
     String host = 'localhost';
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      host = '10.0.2.2'; // Android emulator -> host machine
+      host = 'localhost'; // Android emulator -> host machine
     }
     Logger.info('Connecting to Firebase Emulators at $host...');
     FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
@@ -177,6 +178,9 @@ Future<void> main() async {
           ),
         ),
 
+        // Location service (used for device country detection)
+        Provider<LocationService>(create: (_) => LocationService()),
+
         // Domain Services
         Provider<VocabularyDifficultyService>(
           create: (context) => VocabularyDifficultyService(
@@ -214,8 +218,10 @@ Future<void> main() async {
           ),
         ),
         ChangeNotifierProvider<ChatViewModel>(
-          create: (context) =>
-              ChatViewModel(repository: context.read<ChatRepository>()),
+          create: (context) => ChatViewModel(
+            repository: context.read<ChatRepository>(),
+            locationService: context.read<LocationService>(),
+          ),
         ),
       ],
       child: const MyApp(),

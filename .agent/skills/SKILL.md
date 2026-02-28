@@ -326,6 +326,13 @@ Data updates flow **only** from data layer to UI. User interactions are sent to 
 
 ---
 
+## Git & PR Workflow
+
+> [!CAUTION]
+> **Never merge pull requests.** Only create PRs via `gh pr create`. The user will review and merge PRs personally. Do not run `gh pr merge` or push directly to protected branches.
+
+---
+
 ## Effective Dart — Quick Reference
 
 ### Style

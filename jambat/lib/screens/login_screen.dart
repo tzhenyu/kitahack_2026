@@ -79,7 +79,13 @@ class _LoginScreenState extends State<LoginScreen>
     try {
       final route = await viewModel.getNextRoute();
       if (!context.mounted) return;
-      Navigator.pushReplacementNamed(context, route);
+      // Always navigate to parent home after sign-in; ParentHome will
+      // present onboarding dialog if the account needs it.
+      if (route == '/onboarding') {
+        Navigator.pushReplacementNamed(context, '/parent');
+      } else {
+        Navigator.pushReplacementNamed(context, route);
+      }
     } catch (e) {
       if (context.mounted) {
         viewModel.setLoading(false);

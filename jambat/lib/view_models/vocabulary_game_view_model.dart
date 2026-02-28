@@ -96,13 +96,13 @@ class VocabularyGameViewModel extends ChangeNotifier {
   int _getTimerDuration(int difficultyLevel) {
     switch (difficultyLevel) {
       case 1:
-        return 30; // Easy
+        return 60; // Easy
       case 2:
-        return 20; // Medium
+        return 40; // Medium
       case 3:
-        return 10; // Hard
+        return 20; // Hard
       default:
-        return 20;
+        return 40;
     }
   }
 
@@ -249,7 +249,7 @@ class VocabularyGameViewModel extends ChangeNotifier {
   void _handleTracingTimeout() {
     _tracingDurationSeconds = _getTimerDuration(_currentDifficultyLevel);
 
-    if (_tracingCoveragePercentage < 60.0) {
+    if (_tracingCoveragePercentage < 95.0) {
       // Insufficient coverage = failed attempt
       Logger.info(
         'Tracing timeout with insufficient coverage: ${_tracingCoveragePercentage.toStringAsFixed(1)}%',
@@ -292,8 +292,8 @@ class VocabularyGameViewModel extends ChangeNotifier {
   void updateTracingCoverage(double percentage) {
     _tracingCoveragePercentage = percentage;
 
-    // Auto-advance when 60% coverage reached
-    if (percentage >= 60.0 &&
+    // Auto-advance when 95% coverage reached
+    if (percentage >= 95.0 &&
         !_tracingCompleted &&
         _currentPhase == GamePhase.tracing) {
       _tracingCompleted = true;

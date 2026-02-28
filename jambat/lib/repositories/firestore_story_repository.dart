@@ -147,7 +147,11 @@ class FirestoreStoryRepository implements StoryRepository {
       final phase2bResults =
           await Future.wait([
             if (generateImages)
-              _genaiService.generateStoryImagesParallel(outline)
+              _genaiService.generateStoryImagesParallel(
+                outline,
+                narrative,
+                preferences,
+              )
             else
               Future<List>.value([]),
             if (generateAudio)
@@ -349,6 +353,7 @@ class FirestoreStoryRepository implements StoryRepository {
         'session_type': sanitizedMap['session_type'] as String,
         'ready': sanitizedMap['ready'] as bool,
         'priority': sanitizedMap['priority'] as int,
+        'completed': false,
         'created_at': FieldValue.serverTimestamp(),
       };
 

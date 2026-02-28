@@ -8,6 +8,8 @@ class GamePreferences extends ChildProfile {
   final List<String>? favoritedTopics; // Topics child has engaged with
   final bool enableImages; // Whether to generate images
   final bool enableAudio; // Whether to generate audio narration
+  final String?
+  culturalSetting; // Inferred from device country + language (e.g., "Malaysian urban")
 
   GamePreferences({
     required String name,
@@ -25,7 +27,8 @@ class GamePreferences extends ChildProfile {
     this.preferredDurationMinutes,
     this.favoritedTopics,
     this.enableImages = true,
-    this.enableAudio = false,
+    this.enableAudio = true,
+    this.culturalSetting,
   }) : super(
          id: id,
          name: name,
@@ -46,7 +49,8 @@ class GamePreferences extends ChildProfile {
     int? preferredDurationMinutes,
     List<String>? favoritedTopics,
     bool enableImages = true,
-    bool enableAudio = false,
+    bool enableAudio = true,
+    String? culturalSetting,
   }) {
     return GamePreferences(
       id: profile.id,
@@ -65,6 +69,7 @@ class GamePreferences extends ChildProfile {
       favoritedTopics: favoritedTopics,
       enableImages: enableImages,
       enableAudio: enableAudio,
+      culturalSetting: culturalSetting,
     );
   }
 
@@ -91,7 +96,8 @@ class GamePreferences extends ChildProfile {
           ? null
           : List<String>.from(map['favorited_topics'] as List),
       enableImages: map['enable_images'] as bool? ?? true,
-      enableAudio: map['enable_audio'] as bool? ?? false,
+      enableAudio: map['enable_audio'] as bool? ?? true,
+      culturalSetting: map['cultural_setting'] as String?,
     );
   }
 
@@ -108,6 +114,7 @@ class GamePreferences extends ChildProfile {
       if (favoritedTopics != null) 'favorited_topics': favoritedTopics,
       'enable_images': enableImages,
       'enable_audio': enableAudio,
+      if (culturalSetting != null) 'cultural_setting': culturalSetting,
     };
   }
 }

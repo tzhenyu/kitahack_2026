@@ -151,11 +151,17 @@ class GenerativeAIService {
 
   static final Map<String, dynamic> _gameSummarySchema = {
     'type': 'object',
-    'required': ['performance_stats', 'recommendations', 'narrative'],
+    'required': [
+      'performance_stats',
+      'recommendations',
+      'narrative',
+      'domain_insights',
+    ],
     'properties': {
       'performance_stats': {'type': 'string'},
       'recommendations': {'type': 'string'},
       'narrative': {'type': 'string'},
+      'domain_insights': {'type': 'string'},
     },
   };
 
@@ -310,58 +316,72 @@ class GenerativeAIService {
   /// Generate images in parallel using multiple API keys for speed.
   ///
   /// Splits pages into 2 batches and processes them concurrently using
-  /// different API keys for parallelization. Returns images in page order.
+  /// different API keys for parallelization. Uses full narrative text to ensure
+  /// images match the story content, not just outline summaries.
+  /// Returns images in page order.
   Future<List<String?>> generateStoryImagesParallel(
     StoryOutline outline,
+    StoryModel narrative,
+    GamePreferences preferences,
   ) async {
     try {
-      Logger.info('Preparing parallel image generation...');
+      Logger.info(
+        'Preparing parallel image generation with full narrative context...',
+      );
 
-      // Extract image descriptions in page order
-      final sortedPages = List<OutlinePage>.from(outline.pages)
+      // Sort outline and narrative pages by page number
+      final sortedOutlinePages = List<OutlinePage>.from(outline.pages)
+        ..sort((a, b) => a.pageNumber.compareTo(b.pageNumber));
+      final sortedNarrativePages = List<StoryPage>.from(narrative.pages)
         ..sort((a, b) => a.pageNumber.compareTo(b.pageNumber));
 
-      final descriptions = sortedPages.map((p) => p.imageDescription).toList();
-
-      // Validate page order
-      for (int i = 0; i < sortedPages.length; i++) {
-        if (sortedPages[i].pageNumber != i + 1) {
-          Logger.warning(
-            'Page number mismatch at index $i: expected ${i + 1}, got ${sortedPages[i].pageNumber}',
-          );
-        }
+      // Validate page count match
+      if (sortedOutlinePages.length != sortedNarrativePages.length) {
+        Logger.warning(
+          'Page count mismatch: outline has ${sortedOutlinePages.length} pages, narrative has ${sortedNarrativePages.length} pages',
+        );
       }
 
       // Split into 2 batches
-      final midpoint = (descriptions.length / 2).ceil();
+      final pageCount = sortedOutlinePages.length;
+      final midpoint = (pageCount / 2).ceil();
       Logger.info(
-        'Splitting ${descriptions.length} pages into 2 batches: Batch 1 ($midpoint pages), Batch 2 (${descriptions.length - midpoint} pages)',
+        'Splitting $pageCount pages into 2 batches: Batch 1 ($midpoint pages), Batch 2 (${pageCount - midpoint} pages)',
       );
 
-      // Generate batches in parallel
+      final culturalSetting = _inferCulturalSetting(
+        preferences.deviceCountry,
+        preferences.motherTongue,
+      );
+
+      // Generate batches in parallel - pass both outline and narrative pages
       final results = await Future.wait([
         _generateImageBatch(
-          descriptions.sublist(0, midpoint),
+          sortedOutlinePages.sublist(0, midpoint),
+          sortedNarrativePages.sublist(0, midpoint),
           _imageApiKeys[0],
           startPageNumber: 1,
           batchName: 'Batch 1',
           outline: outline,
+          culturalSetting: culturalSetting,
         ),
         _generateImageBatch(
-          descriptions.sublist(midpoint),
+          sortedOutlinePages.sublist(midpoint),
+          sortedNarrativePages.sublist(midpoint),
           _imageApiKeys.length > 1 ? _imageApiKeys[1] : _imageApiKeys[0],
           startPageNumber: midpoint + 1,
           batchName: 'Batch 2',
           outline: outline,
+          culturalSetting: culturalSetting,
         ),
       ]);
 
       // Combine results preserving order
       final imageUrls = [...results[0], ...results[1]];
 
-      if (imageUrls.length != descriptions.length) {
+      if (imageUrls.length != pageCount) {
         Logger.warning(
-          'Image count mismatch: expected ${descriptions.length}, got ${imageUrls.length}',
+          'Image count mismatch: expected $pageCount, got ${imageUrls.length}',
         );
       }
 
@@ -378,28 +398,46 @@ class GenerativeAIService {
   /// Generate a batch of images sequentially within this batch.
   ///
   /// Processes images one at a time to preserve order within the batch.
-  /// Results are returned in the same order as input descriptions.
+  /// Uses both outline pages (for structure) and narrative pages (for actual content).
+  /// Results are returned in the same order as input pages.
   Future<List<String?>> _generateImageBatch(
-    List<String> descriptions,
+    List<OutlinePage> outlinePages,
+    List<StoryPage> narrativePages,
     String apiKey, {
     required int startPageNumber,
     required String batchName,
     required StoryOutline outline,
+    required String culturalSetting,
   }) async {
     try {
       Logger.info(
-        '$batchName: Starting generation of ${descriptions.length} images...',
+        '$batchName: Starting generation of ${outlinePages.length} images with narrative context...',
       );
 
       final results = <String?>[];
 
-      for (int i = 0; i < descriptions.length; i++) {
+      for (int i = 0; i < outlinePages.length; i++) {
         final pageNumber = startPageNumber + i;
         try {
+          final outlinePage = outlinePages[i];
+          final narrativePage = i < narrativePages.length
+              ? narrativePages[i]
+              : null;
+
+          if (narrativePage == null) {
+            Logger.warning(
+              '$batchName: Page $pageNumber has no narrative text - skipping',
+            );
+            results.add(null);
+            continue;
+          }
+
           final prompt = _buildConsistentImagePrompt(
-            descriptions[i],
+            narrativePage,
+            outlinePage,
             outline,
             pageNumber,
+            culturalSetting,
           );
 
           // Rate limit image generation to prevent 429 errors
@@ -420,12 +458,12 @@ class GenerativeAIService {
       }
 
       Logger.info(
-        '$batchName: Complete (${results.where((r) => r != null).length}/${descriptions.length} successful)',
+        '$batchName: Complete (${results.where((r) => r != null).length}/${outlinePages.length} successful)',
       );
       return results;
     } catch (e) {
       Logger.error('$batchName: Batch processing failed: $e');
-      return List<String?>.filled(descriptions.length, null);
+      return List<String?>.filled(outlinePages.length, null);
     }
   }
 
@@ -437,7 +475,7 @@ class GenerativeAIService {
 
       final response = await http.post(
         Uri.parse(
-          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-fast-generate-001:predict',
+          'https://generativelanguage.googleapis.com/v1beta/models/imagen-4.0-generate-001:predict',
         ),
         headers: {'x-goog-api-key': apiKey, 'Content-Type': 'application/json'},
         body: jsonEncode({
@@ -446,8 +484,8 @@ class GenerativeAIService {
           ],
           'parameters': {
             'sampleCount': 1,
-            'aspectRatio': '1:1',
-            'outputPixelRatio': '512x512',
+            'aspectRatio': '16:9',
+            'outputPixelRatio': '1280x896',
           },
         }),
       );
@@ -484,35 +522,73 @@ class GenerativeAIService {
   }
 
   /// Build a prompt optimized for Imagen 4.0 with character consistency.
+  /// Uses full narrative text instead of outline summary for accurate scene rendering.
   String _buildConsistentImagePrompt(
-    String sceneDescription,
+    StoryPage narrativePage,
+    OutlinePage outlinePage,
     StoryOutline outline,
     int pageNumber,
+    String culturalSetting,
   ) {
-    final characterBlock = outline.characters
-        .map((c) => '${c.name}: ${c.appearance}')
-        .join('\n');
+    // ALL characters with full descriptions (for neural consistency)
+    final allCharactersBlock = outline.characters
+        .map(
+          (c) =>
+              '''${c.name}:
+  - Appearance: ${c.appearance}
+  - Personality: ${c.personality}
+  - Role: ${c.role}''',
+        )
+        .join('\n\n');
+
+    // Find which characters appear in this narrative
+    final narrativeText = narrativePage.text.toLowerCase();
+    final charactersOnThisPage = outline.characters
+        .where((c) => narrativeText.contains(c.name.toLowerCase()))
+        .toList();
+
+    final featuredCharactersBlock = charactersOnThisPage.isEmpty
+        ? 'All characters as they appear in the narrative'
+        : charactersOnThisPage
+              .map((c) => '- ${c.name}: ${c.appearance}')
+              .join('\n');
 
     return '''${outline.artStyleInstruction}
 
-CHARACTERS (maintain identical appearance):
-$characterBlock
+=== STORY UNIVERSE ===
+All characters introduced in this story (maintain their appearance consistently):
+$allCharactersBlock
 
-COLOR PALETTE: ${outline.colorPalette}
+=== THIS PAGE (PAGE $pageNumber) ===
+NARRATIVE TEXT (what is happening):
+"${narrativePage.text}"
 
-PAGE $pageNumber SCENE:
-$sceneDescription
+FEATURED CHARACTERS ON THIS PAGE:
+$featuredCharactersBlock
 
-VISUAL SEED: ${outline.visualSeed}
+SCENE CONTEXT & ATMOSPHERE:
+${outlinePage.sceneContext}
 
-REQUIREMENTS:
-- Render characters with EXACT same appearance as all previous scenes
-- Consistent art style and color palette throughout
-- High-quality children's book illustration style
-- Appropriate for ages 3-8
-- Clear, engaging visual narrative
-- No text or letters in image
-- Square format (1:1 aspect ratio)
+PAGE FOCUS/SUMMARY:
+${outlinePage.summary}
+
+VISUAL STYLE SEED: ${outline.visualSeed}
+
+=== CRITICAL INSTRUCTIONS ===
+1. NARRATIVE FIRST: Illustrate EXACTLY what is described in the narrative text above
+2. CHARACTER CONSISTENCY: Each character MUST look identical to how they appeared on all previous pages
+3. CHARACTER INTERACTIONS: Show characters actively engaging as described in the narrative
+   - Their emotions and body language MUST match their actions in the text
+   - If two characters interact (e.g., "Kiko hugs Putri"), show that embrace/interaction clearly
+4. MESSAGE CLARITY: The visual narrative should be 100% clear to a child - what's happening, who's involved, what emotion/action
+5. SINGLE SCENE: Show ONE clear moment in time from this narrative, not multiple moments
+6. OBJECT & ACTION ACCURACY: Include all objects, animals, or actions mentioned in the narrative
+7. DO NOT INCLUDE: Characters not mentioned in the narrative, dialogue text, letters, or numbers
+8. COMPOSITION: Landscape (16:9 aspect ratio), children's book illustration style, ages 3-8 appropriate
+9. COLOR PALETTE: ${outline.colorPalette}
+10. CULTURAL AUTHENTICITY: Render the scene as a genuine $culturalSetting setting with culturally accurate details, architecture, clothing, food, and objects that reflect the local environment
+
+REMINDER: If a character is NOT mentioned in the narrative above, DO NOT render them on this page.
 ''';
   }
 
@@ -520,6 +596,10 @@ REQUIREMENTS:
   String _buildOutlinePrompt(GamePreferences preferences, String? contextTag) {
     final themes = preferences.themes.join(', ');
     final values = preferences.values?.join(', ') ?? 'kindness and courage';
+    final culturalSetting = _inferCulturalSetting(
+      preferences.deviceCountry,
+      preferences.motherTongue,
+    );
 
     return '''You are a creative children's story architect. Create a story outline for ${preferences.name}.
 
@@ -528,6 +608,7 @@ REQUIREMENTS:
 - Themes: $themes
 - Values: $values
 - Difficulty: ${preferences.difficulty}
+- Cultural Setting: $culturalSetting
 - Pages: 5-8 pages
 ${contextTag != null ? '- Context: $contextTag' : ''}
 
@@ -538,15 +619,176 @@ INSTRUCTIONS:
 4. Specify art style and color palette for image generation
 5. Create 5-8 page outlines with plot summaries and detailed scene descriptions
 6. Each page should advance the story with clear visual moments
-7. End with a positive moral or lesson about $values
+7. Set the story authentically in the specified cultural setting with recognizable places, culturally familiar objects, food, and customs
+8. End with a positive moral or lesson about $values
 
-IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency.
+IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency. Ensure all cultural details feel authentic and locally recognizable.
 
 Generate the story outline now.''';
   }
 
-  /// Build the prompt for narrative expansion
+  // ─── Age group helpers ────────────────────────────────────────────────────
+
+  /// Calculate the child's current age in whole years from their date of birth.
+  ///
+  /// Returns null when [dob] is null.
+  int? _calculateAge(DateTime? dob) {
+    if (dob == null) return null;
+    return DateTime.now().difference(dob).inDays ~/ 365;
+  }
+
+  /// Resolve the age group string used to select the narrative prompt variant.
+  ///
+  /// Returns `'toddler'` for ages under 5 (or when DOB is unavailable) and
+  /// `'early_childhood'` for ages 5 and above.
+  String _extractAgeGroup(GamePreferences preferences) {
+    final age = _calculateAge(preferences.dob);
+    if (age == null || age < 5) return 'toddler';
+    return 'early_childhood';
+  }
+
+  /// Infer cultural setting from device country code and language.
+  ///
+  /// Maps (countryCode, language) pairs to culturally-specific descriptions
+  /// used to ground stories in local environments. Falls back to generic
+  /// contemporary environment if country is unknown.
+  ///
+  /// Examples:
+  /// - (MY, Malay) → "Malaysian urban (kopitiam, markets, modern homes)"
+  /// - (MY, English) → "Modern Malaysian environment"
+  /// - (SG, Tamil) → "Singapore Tamil community setting"
+  /// - (ID, Indonesian) → "Indonesian village and urban"
+  /// - (null, any) → "Contemporary, general environment"
+  String _inferCulturalSetting(String? countryCode, String? language) {
+    if (countryCode == null || countryCode.isEmpty) {
+      return 'Contemporary, general environment';
+    }
+
+    final country = countryCode.toUpperCase();
+    final lang = language?.toLowerCase() ?? '';
+
+    // Southeast Asian mappings
+    if (country == 'MY') {
+      // Malaysia
+      if (lang.contains('malay')) {
+        return 'Malaysian urban (kopitiam, markets, modern homes) with authentic Malay cultural details';
+      }
+      return 'Modern Malaysian environment';
+    }
+    if (country == 'SG') {
+      // Singapore
+      if (lang.contains('tamil')) {
+        return 'Singapore Tamil community setting with multicultural urban elements';
+      }
+      if (lang.contains('malay')) {
+        return 'Singapore with Malay cultural elements';
+      }
+      if (lang.contains('mandarin') || lang.contains('chinese')) {
+        return 'Singapore with Chinese cultural elements';
+      }
+      return 'Modern Singapore urban environment';
+    }
+    if (country == 'ID') {
+      // Indonesia
+      if (lang.contains('indonesian') || lang.contains('indonesisch')) {
+        return 'Indonesian village and urban environment with traditional culture';
+      }
+      return 'Contemporary Indonesian environment';
+    }
+    if (country == 'TH') {
+      // Thailand
+      if (lang.contains('thai')) {
+        return 'Thai rural and urban environments with authentic Thai cultural details';
+      }
+      return 'Contemporary Thai environment';
+    }
+    if (country == 'PH') {
+      // Philippines
+      if (lang.contains('tagalog') || lang.contains('filipino')) {
+        return 'Philippine urban and provincial environment with Filipino culture';
+      }
+      return 'Contemporary Philippine environment';
+    }
+    if (country == 'VN') {
+      // Vietnam
+      if (lang.contains('vietnamese')) {
+        return 'Vietnamese street markets, villages, and urban settings with local details';
+      }
+      return 'Contemporary Vietnamese environment';
+    }
+    if (country == 'IN') {
+      // India
+      if (lang.contains('hindi')) {
+        return 'Indian urban and rural settings with authentic Hindi cultural elements';
+      }
+      if (lang.contains('tamil')) {
+        return 'South Indian Tamil environment with local cultural elements';
+      }
+      return 'Contemporary Indian environment';
+    }
+    if (country == 'PK') {
+      // Pakistan
+      if (lang.contains('urdu')) {
+        return 'Pakistani urban and village settings with authentic Urdu culture';
+      }
+      return 'Contemporary Pakistani environment';
+    }
+    if (country == 'BD') {
+      // Bangladesh
+      if (lang.contains('bengali')) {
+        return 'Bangladeshi urban and rural environment with authentic Bengali culture';
+      }
+      return 'Contemporary Bangladeshi environment';
+    }
+    if (country == 'AE') {
+      // United Arab Emirates
+      if (lang.contains('arabic')) {
+        return 'UAE modern urban setting with authentic Arabic cultural elements';
+      }
+      return 'Contemporary UAE environment';
+    }
+    if (country == 'SA') {
+      // Saudi Arabia
+      if (lang.contains('arabic')) {
+        return 'Saudi Arabian environment with authentic Arabic cultural details';
+      }
+      return 'Contemporary Saudi Arabian environment';
+    }
+    if (country == 'EG') {
+      // Egypt
+      if (lang.contains('arabic')) {
+        return 'Egyptian urban and village settings with authentic Arabic culture';
+      }
+      return 'Contemporary Egyptian environment';
+    }
+
+    // Default fallback for unmapped countries
+    return 'Contemporary, general environment';
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  /// Build the prompt for narrative expansion.
+  ///
+  /// Dispatches to the appropriate age-group variant based on the child's DOB
+  /// stored in [preferences].
   String _buildNarrativePrompt(
+    StoryOutline outline,
+    GamePreferences preferences,
+  ) {
+    final ageGroup = _extractAgeGroup(preferences);
+    Logger.info('Narrative prompt: age group = $ageGroup');
+    if (ageGroup == 'toddler') {
+      return _buildNarrativePromptForToddlers(outline, preferences);
+    }
+    return _buildNarrativePromptForEarlyChildhood(outline, preferences);
+  }
+
+  /// Narrative prompt for toddlers (ages 2–4).
+  ///
+  /// Uses very short sentences, repetitive patterns, and simple concepts.
+  /// Requests 20–40 words per page and limits vocabulary to 3–5 easy words.
+  String _buildNarrativePromptForToddlers(
     StoryOutline outline,
     GamePreferences preferences,
   ) {
@@ -558,7 +800,66 @@ Generate the story outline now.''';
         .map((p) => 'Page ${p.pageNumber}: ${p.summary}')
         .join('\n');
 
-    return '''Expand this story outline into full narrative text.
+    final culturalSetting = _inferCulturalSetting(
+      preferences.deviceCountry,
+      preferences.motherTongue,
+    );
+
+    return '''Expand this story outline into a simple picture-book narrative for toddlers (ages 2-4).
+
+OUTLINE:
+Title: ${outline.title}
+Description: ${outline.description}
+
+CHARACTERS (maintain these exactly):
+$characterBlock
+
+PAGES TO EXPAND:
+$pageSummaries
+
+INSTRUCTIONS:
+1. Write 20-40 words per page only — short and sweet
+2. Use very short sentences of 3-5 words each
+3. Repeat key words and phrases across pages to build familiarity
+4. Focus on concrete, familiar concepts: colors, animals, simple emotions, basic actions
+5. Language: ${preferences.motherTongue}
+6. Make it playful, warm, and reassuring
+7. Set the story authentically in a $culturalSetting environment with locally-recognizable objects, places, and cultural references a child might see
+8. Build toward a simple lesson about ${preferences.values?.join(", ") ?? "kindness"}
+9. Extract 3-5 vocabulary words from the story for learning
+
+VOCABULARY EXTRACTION CRITERIA:
+- Select only simple, concrete nouns or basic verbs (e.g., jump, red, bird)
+- Easy level only: 4-6 characters (level 1)
+- Exclude common words (the, and, is, a, etc.)
+- Provide a very simple definition in ${preferences.motherTongue}
+- Use the exact sentence from the story text as the example
+
+Expand the story now.''';
+  }
+
+  /// Narrative prompt for early childhood (ages 5–7).
+  ///
+  /// Uses richer language, fuller sentences, and a wider vocabulary range.
+  /// Requests 50–100 words per page and vocabulary across all difficulty tiers.
+  String _buildNarrativePromptForEarlyChildhood(
+    StoryOutline outline,
+    GamePreferences preferences,
+  ) {
+    final characterBlock = outline.characters
+        .map((c) => '${c.name}: ${c.appearance}, ${c.personality}')
+        .join('\n');
+
+    final pageSummaries = outline.pages
+        .map((p) => 'Page ${p.pageNumber}: ${p.summary}')
+        .join('\n');
+
+    final culturalSetting = _inferCulturalSetting(
+      preferences.deviceCountry,
+      preferences.motherTongue,
+    );
+
+    return '''Expand this story outline into full narrative text for early readers (ages 5-7).
 
 OUTLINE:
 Title: ${outline.title}
@@ -574,10 +875,11 @@ INSTRUCTIONS:
 1. Expand each page summary to 50-100 words of engaging narrative
 2. Use character names and traits consistently
 3. Language: ${preferences.motherTongue}
-4. Keep age-appropriate and fun
+4. Keep age-appropriate (5-7 years) and fun
 5. Create smooth transitions between pages
-6. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
-7. Extract 8-12 vocabulary words from the story for learning
+6. Set the story authentically in a $culturalSetting environment with locally-recognizable places, food, objects, and cultural customs
+7. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
+8. Extract 8-12 vocabulary words from the story for learning
 
 VOCABULARY EXTRACTION CRITERIA:
 - Select meaningful nouns, verbs, or adjectives from the narrative
@@ -1480,29 +1782,60 @@ Generate the story now:
         ? 'decreasing'
         : 'stable';
 
+    // Compute domain scores summary string for the prompt
+    final languageLiteracy = avgAccuracy;
+    final fineMotorScore = avgTracingCompletion;
+    final comprehensionScore = tapAccuracy;
+    final domainScoresSummary =
+        '''
+Development Domain Scores (0–100, derived from game data):
+- Language & Literacy: ${languageLiteracy.toStringAsFixed(0)}/100  (word accuracy — recognising, reading, decoding)
+- Fine Motor Skills:   ${fineMotorScore.toStringAsFixed(0)}/100  (tracing completion — pencil grip, hand-eye coordination)
+- Comprehension:       ${comprehensionScore.toStringAsFixed(0)}/100  (tap-question accuracy — understanding meaning, not just recall)
+- Persistence & Grit: (see retry behaviour in data — not pre-computed; infer from accuracy vs difficulty)
+- Attention Span:      (infer from pace and session completion)
+- Learning Growth:     (infer from difficulty progression: $difficultyProgression, level $minDifficulty → $maxDifficulty)''';
+
     final prompt =
         '''
-Analyze this child's vocabulary learning performance (Trace + Confirm game) and provide structured feedback.
+You are an early-childhood development specialist producing a parent dashboard report.
 
-Child's Name: $childName
-Language: $language
-Games Played: ${gameMetrics.length}
-Total Words Practiced: $totalWords
-Correct Answers: $correctWords
-Overall Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
+Child: $childName
+Game: Vocabulary Trace + Confirm (child traces dotted words, then selects correct meaning from 3 options)
+Sessions analysed: ${gameMetrics.length}
+Total words practised: $totalWords | Correct: $correctWords | Accuracy: ${avgAccuracy.toStringAsFixed(1)}%
+Difficulty: Level $minDifficulty → $maxDifficulty ($difficultyProgression)
+Practice time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
 
-Trace + Confirm Metrics:
-- Average Tracing Completion: ${avgTracingCompletion.toStringAsFixed(1)}%
-- Tap Question Accuracy: ${tapAccuracy.toStringAsFixed(1)}%
-- Difficulty Progression: $difficultyProgression (from level $minDifficulty to $maxDifficulty)
-- Total Practice Time: ${(totalTimeSeconds / 60).toStringAsFixed(1)} minutes
+$domainScoresSummary
 
-Game Format: The child traces dotted words with their finger (motor engagement), then validates understanding by selecting the correct word from 3 options (cognitive recognition).
+Generate FOUR fields. ALL sections except narrative must be in ENGLISH.
 
-Generate structured feedback with three fields:
-- performance_stats: Summary of both tracing motor skills and cognitive recognition accuracy, patterns observed, difficulty progression
-- recommendations: 2-3 specific focus areas (e.g., tracing completion vs. recognition gaps), suggested practice types, frequency or difficulty adjustments
-- narrative: 2-3 warm encouraging sentences in $language addressed to $childName by name, highlighting strengths in tracing or recognition specifically
+performance_stats:
+  Plain-language 3–5 sentence summary of the child\'s performance.
+  Reference the domain scores. Highlight both strengths and areas to grow.
+  No bullet points. Suitable for a parent with no educational background.
+
+recommendations:
+  Provide 3–4 concrete digital parenting guidance actions.
+  Grounded in positive parenting, responsive parenting, and early-literacy research.
+  Each action should be practical and offline (not just "play more games").
+  Reference which domain score motivates each action.
+  Use a clear bullet or numbered format.
+  Example tone: "Because fine motor scores are below 60, try 10 minutes of playdough
+  or dot-to-dot drawing together before a screen session."
+
+domain_insights:
+  One sentence per domain (max 6 domains) explaining what that score means for
+  the child\'s real-world learning in plain parent language.
+  Format: "Domain Name (score/100): what it means."
+  Example: "Fine Motor Skills (72/100): Your child traces letters with good
+  control — this skill supports handwriting readiness."
+
+narrative:
+  2–3 warm, encouraging sentences written in $language, addressed directly to
+  $childName by name. Celebrate a specific strength from the data. No parenting
+  advice here — this is for the child to hear.
 ''';
 
     try {
@@ -1522,7 +1855,7 @@ Generate structured feedback with three fields:
           'generationConfig': {
             'temperature': 0.7,
             'topP': 0.95,
-            'maxOutputTokens': 1024,
+            'maxOutputTokens': 1536,
             'responseMimeType': 'application/json',
             'responseSchema': _gameSummarySchema,
           },

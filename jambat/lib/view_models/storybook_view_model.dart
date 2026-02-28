@@ -265,9 +265,16 @@ class StoryViewModel extends ChangeNotifier {
 
       Logger.info('Loading audio from: ${page.audioUrl}');
       await _audioPlayer.setUrl(page.audioUrl!);
+      
+      // Log audio player state before playing
+      Logger.info('Audio player volume: ${_audioPlayer.volume}');
+      Logger.info('Audio player duration: ${_audioPlayer.duration}');
+      Logger.info('Audio player playback rate: ${_audioPlayer.speed}');
+      
       await _audioPlayer.play();
-
+      
       Logger.info('Audio playback started - auto-advance enabled');
+      Logger.info('Current player state: ${_audioPlayer.playerState}');
     } catch (e) {
       _isPlaying = false;
       _setError('Failed to play audio: $e');

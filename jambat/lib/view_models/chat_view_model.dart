@@ -4,14 +4,19 @@ import 'package:image_picker/image_picker.dart';
 import '../models/chat_message.dart';
 import '../repositories/chat_repository.dart';
 import '../services/chat_services.dart';
+import '../services/location_service.dart';
 import '../services/logger_service.dart';
 
 /// ViewModel for the preference-collection chatbot screen.
 class ChatViewModel extends ChangeNotifier {
   final ChatRepository _repository;
+  final LocationService? _locationService;
 
-  ChatViewModel({required ChatRepository repository})
-    : _repository = repository;
+  ChatViewModel({
+    required ChatRepository repository,
+    LocationService? locationService,
+  }) : _repository = repository,
+       _locationService = locationService;
 
   final List<ChatMessage> _messages = [];
   bool _isLoading = false;
@@ -20,6 +25,7 @@ class ChatViewModel extends ChangeNotifier {
   String _parentUid = '';
   String _childId = '';
   Uint8List? _pendingImageBytes;
+  String? _deviceCountry;
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);
   bool get isLoading => _isLoading;
@@ -50,6 +56,20 @@ class ChatViewModel extends ChangeNotifier {
       ),
     );
     notifyListeners();
+
+    // Attempt to fetch device country asynchronously (fire-and-forget).
+    // This will prompt the OS permission dialog if needed.
+    () async {
+      try {
+        final country = await _locationService?.getCountry();
+        if (country != null && country.isNotEmpty) {
+          _deviceCountry = country;
+          notifyListeners();
+        }
+      } catch (e) {
+        // ignore; fallback will be applied server-side or via locale
+      }
+    }();
   }
 
   /// Opens the device gallery and stores the picked image as pending.
@@ -108,21 +128,45 @@ class ChatViewModel extends ChangeNotifier {
       // Pass all messages *before* the one just added as history context;
       // ChatService appends the current user turn itself.
       final historyBeforeCurrent = _messages.sublist(0, _messages.length - 1);
+      Logger.info(
+        'Sending message. current device_country=${_deviceCountry ?? 'null'}',
+      );
       final response = await _repository.sendMessage(
         userMessage.text,
         historyBeforeCurrent,
         imageBytes: imageBytes,
+        deviceCountry: _deviceCountry,
       );
 
       if (response is ChatTextResponse) {
         _messages.add(ChatMessage(role: 'model', text: response.text));
       } else if (response is ChatFunctionResponse) {
-        // Save preferences and append a confirmation message.
-        await _repository.savePreferences(
-          _parentUid,
-          _childId,
-          response.preferences,
+        Logger.info(
+          'Function response received; device_country before save=${_deviceCountry ?? 'null'}',
         );
+        // Ensure we have a device country at save time. If not available yet,
+        // attempt a last-ditch synchronous fetch (await) before saving.
+        String? finalCountry = _deviceCountry;
+        if ((finalCountry == null || finalCountry.isEmpty) &&
+            _locationService != null) {
+          try {
+            finalCountry = await _locationService!.getCountry();
+            if (finalCountry != null && finalCountry.isNotEmpty) {
+              _deviceCountry = finalCountry;
+            }
+          } catch (e) {
+            // ignore and continue with whatever value we have
+          }
+        }
+
+        // Merge device country (if available) into the preferences map
+        final merged = Map<String, dynamic>.from(response.preferences);
+        if (finalCountry != null && finalCountry.isNotEmpty) {
+          merged['device_country'] = finalCountry;
+        }
+
+        // Save preferences and append a confirmation message.
+        await _repository.savePreferences(_parentUid, _childId, merged);
         _preferencesSaved = true;
         _messages.add(
           ChatMessage(
