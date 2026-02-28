@@ -381,7 +381,10 @@ class _ParentHomeState extends State<ParentHome> {
                 const SizedBox(height: 4.0),
                 const Text(
                   'View progress and insights',
-                  style: TextStyle(fontSize: 14.0, color: AppColors.skyTwilight),
+                  style: TextStyle(
+                    fontSize: 14.0,
+                    color: AppColors.skyTwilight,
+                  ),
                 ),
                 const SizedBox(height: 16.0),
                 Row(
