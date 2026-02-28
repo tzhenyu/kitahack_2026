@@ -24,24 +24,34 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _createChild() async {
     final user = _auth.currentUser;
     if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Not signed in')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Not signed in')));
       return;
     }
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Child name required')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Child name required')));
       return;
     }
     if (_dobCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Date of birth required')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Date of birth required')));
       return;
     }
     setState(() => _saving = true);
     final profile = ChildProfile(
       name: name,
       dob: DateTime.tryParse(_dobCtrl.text.trim()),
-      motherTongue: _motherTongueCtrl.text.trim().isEmpty ? null : _motherTongueCtrl.text.trim(),
-      values: _valuesCtrl.text.trim().isEmpty ? null : _valuesCtrl.text.split(',').map((s) => s.trim()).toList(),
+      motherTongue: _motherTongueCtrl.text.trim().isEmpty
+          ? null
+          : _motherTongueCtrl.text.trim(),
+      values: _valuesCtrl.text.trim().isEmpty
+          ? null
+          : _valuesCtrl.text.split(',').map((s) => s.trim()).toList(),
     );
     try {
       final childId = await _fs.createChildProfile(user.uid, profile);
@@ -51,18 +61,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         AppConfig(lastMode: 'parent', isNewUser: false, accountCreatedAt: null),
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Child created: $childId')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Child created: $childId')));
       // Use pushReplacement to ensure proper navigation and fresh state
       await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted) return;
       if (widget.asDialog) {
-        Navigator.of(context, rootNavigator: true).pushReplacementNamed('/parent');
+        Navigator.of(
+          context,
+          rootNavigator: true,
+        ).pushReplacementNamed('/parent');
       } else {
         Navigator.pushReplacementNamed(context, '/parent');
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to create child: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to create child: $e')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

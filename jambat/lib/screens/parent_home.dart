@@ -359,74 +359,83 @@ class _ParentHomeState extends State<ParentHome> {
       margin: const EdgeInsets.only(bottom: 16.0),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.0)),
       color: AppColors.skyCloud,
-      child: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              child.name,
-              style: const TextStyle(
-                fontSize: 18.0,
-                fontWeight: FontWeight.w600,
-                color: AppColors.skyNightNavy,
-              ),
-            ),
-            const SizedBox(height: 4.0),
-            const Text(
-              'View progress and insights',
-              style: TextStyle(fontSize: 14.0, color: AppColors.skyTwilight),
-            ),
-            const SizedBox(height: 16.0),
-            Row(
+      child: Semantics(
+        button: true,
+        label: 'Open summary for ${child.name}',
+        child: InkWell(
+          onTap: () => _openSummaryScreen(child.id ?? '', child.name),
+          borderRadius: BorderRadius.circular(16.0),
+          child: Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () =>
-                        _openSummaryScreen(child.id ?? '', child.name),
-                    icon: const Icon(
-                      Icons.assessment,
-                      size: 18.0,
-                      color: AppColors.skyCloud,
-                    ),
-                    label: const Text(
-                      'Summary',
-                      style: TextStyle(color: AppColors.skyCloud),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.skyDayBlue,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24.0),
-                      ),
-                    ),
+                Text(
+                  child.name,
+                  style: const TextStyle(
+                    fontSize: 18.0,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.skyNightNavy,
                   ),
                 ),
-                const SizedBox(width: 12.0),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => _openChatScreen(child.id ?? ''),
-                    icon: const Icon(
-                      Icons.tune,
-                      size: 18.0,
-                      color: AppColors.skyNightNavy,
-                    ),
-                    label: const Text(
-                      'Preferences',
-                      style: TextStyle(color: AppColors.skyNightNavy),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.skyMorning,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(24.0),
+                const SizedBox(height: 4.0),
+                const Text(
+                  'View progress and insights',
+                  style: TextStyle(fontSize: 14.0, color: AppColors.skyTwilight),
+                ),
+                const SizedBox(height: 16.0),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () =>
+                            _openSummaryScreen(child.id ?? '', child.name),
+                        icon: const Icon(
+                          Icons.assessment,
+                          size: 18.0,
+                          color: AppColors.skyCloud,
+                        ),
+                        label: const Text(
+                          'Summary',
+                          style: TextStyle(color: AppColors.skyCloud),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.skyDayBlue,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24.0),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(width: 12.0),
+                    Expanded(
+                      child: Tooltip(
+                        message: 'Preferences',
+                        child: ElevatedButton(
+                          onPressed: () => _openChatScreen(child.id ?? ''),
+                          child: const Icon(
+                            Icons.tune,
+                            size: 18.0,
+                            color: AppColors.skyNightNavy,
+                          ),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.skyMorning,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(24.0),
+                            ),
+                            minimumSize: const Size.fromHeight(48),
+                            padding: const EdgeInsets.symmetric(vertical: 12.0),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
