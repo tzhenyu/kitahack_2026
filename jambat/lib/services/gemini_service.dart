@@ -322,6 +322,7 @@ class GenerativeAIService {
   Future<List<String?>> generateStoryImagesParallel(
     StoryOutline outline,
     StoryModel narrative,
+    GamePreferences preferences,
   ) async {
     try {
       Logger.info(
@@ -348,6 +349,11 @@ class GenerativeAIService {
         'Splitting $pageCount pages into 2 batches: Batch 1 ($midpoint pages), Batch 2 (${pageCount - midpoint} pages)',
       );
 
+      final culturalSetting = _inferCulturalSetting(
+        preferences.deviceCountry,
+        preferences.motherTongue,
+      );
+
       // Generate batches in parallel - pass both outline and narrative pages
       final results = await Future.wait([
         _generateImageBatch(
@@ -357,6 +363,7 @@ class GenerativeAIService {
           startPageNumber: 1,
           batchName: 'Batch 1',
           outline: outline,
+          culturalSetting: culturalSetting,
         ),
         _generateImageBatch(
           sortedOutlinePages.sublist(midpoint),
@@ -365,6 +372,7 @@ class GenerativeAIService {
           startPageNumber: midpoint + 1,
           batchName: 'Batch 2',
           outline: outline,
+          culturalSetting: culturalSetting,
         ),
       ]);
 
@@ -399,6 +407,7 @@ class GenerativeAIService {
     required int startPageNumber,
     required String batchName,
     required StoryOutline outline,
+    required String culturalSetting,
   }) async {
     try {
       Logger.info(
@@ -428,6 +437,7 @@ class GenerativeAIService {
             outlinePage,
             outline,
             pageNumber,
+            culturalSetting,
           );
 
           // Rate limit image generation to prevent 429 errors
@@ -518,6 +528,7 @@ class GenerativeAIService {
     OutlinePage outlinePage,
     StoryOutline outline,
     int pageNumber,
+    String culturalSetting,
   ) {
     // ALL characters with full descriptions (for neural consistency)
     final allCharactersBlock = outline.characters
@@ -575,6 +586,7 @@ VISUAL STYLE SEED: ${outline.visualSeed}
 7. DO NOT INCLUDE: Characters not mentioned in the narrative, dialogue text, letters, or numbers
 8. COMPOSITION: Landscape (16:9 aspect ratio), children's book illustration style, ages 3-8 appropriate
 9. COLOR PALETTE: ${outline.colorPalette}
+10. CULTURAL AUTHENTICITY: Render the scene as a genuine $culturalSetting setting with culturally accurate details, architecture, clothing, food, and objects that reflect the local environment
 
 REMINDER: If a character is NOT mentioned in the narrative above, DO NOT render them on this page.
 ''';
@@ -584,6 +596,10 @@ REMINDER: If a character is NOT mentioned in the narrative above, DO NOT render 
   String _buildOutlinePrompt(GamePreferences preferences, String? contextTag) {
     final themes = preferences.themes.join(', ');
     final values = preferences.values?.join(', ') ?? 'kindness and courage';
+    final culturalSetting = _inferCulturalSetting(
+      preferences.deviceCountry,
+      preferences.motherTongue,
+    );
 
     return '''You are a creative children's story architect. Create a story outline for ${preferences.name}.
 
@@ -592,6 +608,7 @@ REQUIREMENTS:
 - Themes: $themes
 - Values: $values
 - Difficulty: ${preferences.difficulty}
+- Cultural Setting: $culturalSetting
 - Pages: 5-8 pages
 ${contextTag != null ? '- Context: $contextTag' : ''}
 
@@ -602,9 +619,10 @@ INSTRUCTIONS:
 4. Specify art style and color palette for image generation
 5. Create 5-8 page outlines with plot summaries and detailed scene descriptions
 6. Each page should advance the story with clear visual moments
-7. End with a positive moral or lesson about $values
+7. Set the story authentically in the specified cultural setting with recognizable places, culturally familiar objects, food, and customs
+8. End with a positive moral or lesson about $values
 
-IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency.
+IMPORTANT: Describe character appearance in extreme detail (age, skin tone, hair style and color, clothing, distinctive features) so images can maintain consistency. Ensure all cultural details feel authentic and locally recognizable.
 
 Generate the story outline now.''';
   }
@@ -627,6 +645,125 @@ Generate the story outline now.''';
     final age = _calculateAge(preferences.dob);
     if (age == null || age < 5) return 'toddler';
     return 'early_childhood';
+  }
+
+  /// Infer cultural setting from device country code and language.
+  ///
+  /// Maps (countryCode, language) pairs to culturally-specific descriptions
+  /// used to ground stories in local environments. Falls back to generic
+  /// contemporary environment if country is unknown.
+  ///
+  /// Examples:
+  /// - (MY, Malay) → "Malaysian urban (kopitiam, markets, modern homes)"
+  /// - (MY, English) → "Modern Malaysian environment"
+  /// - (SG, Tamil) → "Singapore Tamil community setting"
+  /// - (ID, Indonesian) → "Indonesian village and urban"
+  /// - (null, any) → "Contemporary, general environment"
+  String _inferCulturalSetting(String? countryCode, String? language) {
+    if (countryCode == null || countryCode.isEmpty) {
+      return 'Contemporary, general environment';
+    }
+
+    final country = countryCode.toUpperCase();
+    final lang = language?.toLowerCase() ?? '';
+
+    // Southeast Asian mappings
+    if (country == 'MY') {
+      // Malaysia
+      if (lang.contains('malay')) {
+        return 'Malaysian urban (kopitiam, markets, modern homes) with authentic Malay cultural details';
+      }
+      return 'Modern Malaysian environment';
+    }
+    if (country == 'SG') {
+      // Singapore
+      if (lang.contains('tamil')) {
+        return 'Singapore Tamil community setting with multicultural urban elements';
+      }
+      if (lang.contains('malay')) {
+        return 'Singapore with Malay cultural elements';
+      }
+      if (lang.contains('mandarin') || lang.contains('chinese')) {
+        return 'Singapore with Chinese cultural elements';
+      }
+      return 'Modern Singapore urban environment';
+    }
+    if (country == 'ID') {
+      // Indonesia
+      if (lang.contains('indonesian') || lang.contains('indonesisch')) {
+        return 'Indonesian village and urban environment with traditional culture';
+      }
+      return 'Contemporary Indonesian environment';
+    }
+    if (country == 'TH') {
+      // Thailand
+      if (lang.contains('thai')) {
+        return 'Thai rural and urban environments with authentic Thai cultural details';
+      }
+      return 'Contemporary Thai environment';
+    }
+    if (country == 'PH') {
+      // Philippines
+      if (lang.contains('tagalog') || lang.contains('filipino')) {
+        return 'Philippine urban and provincial environment with Filipino culture';
+      }
+      return 'Contemporary Philippine environment';
+    }
+    if (country == 'VN') {
+      // Vietnam
+      if (lang.contains('vietnamese')) {
+        return 'Vietnamese street markets, villages, and urban settings with local details';
+      }
+      return 'Contemporary Vietnamese environment';
+    }
+    if (country == 'IN') {
+      // India
+      if (lang.contains('hindi')) {
+        return 'Indian urban and rural settings with authentic Hindi cultural elements';
+      }
+      if (lang.contains('tamil')) {
+        return 'South Indian Tamil environment with local cultural elements';
+      }
+      return 'Contemporary Indian environment';
+    }
+    if (country == 'PK') {
+      // Pakistan
+      if (lang.contains('urdu')) {
+        return 'Pakistani urban and village settings with authentic Urdu culture';
+      }
+      return 'Contemporary Pakistani environment';
+    }
+    if (country == 'BD') {
+      // Bangladesh
+      if (lang.contains('bengali')) {
+        return 'Bangladeshi urban and rural environment with authentic Bengali culture';
+      }
+      return 'Contemporary Bangladeshi environment';
+    }
+    if (country == 'AE') {
+      // United Arab Emirates
+      if (lang.contains('arabic')) {
+        return 'UAE modern urban setting with authentic Arabic cultural elements';
+      }
+      return 'Contemporary UAE environment';
+    }
+    if (country == 'SA') {
+      // Saudi Arabia
+      if (lang.contains('arabic')) {
+        return 'Saudi Arabian environment with authentic Arabic cultural details';
+      }
+      return 'Contemporary Saudi Arabian environment';
+    }
+    if (country == 'EG') {
+      // Egypt
+      if (lang.contains('arabic')) {
+        return 'Egyptian urban and village settings with authentic Arabic culture';
+      }
+      return 'Contemporary Egyptian environment';
+    }
+
+    // Default fallback for unmapped countries
+    return 'Contemporary, general environment';
   }
 
   // ─────────────────────────────────────────────────────────────────────────────
@@ -663,6 +800,11 @@ Generate the story outline now.''';
         .map((p) => 'Page ${p.pageNumber}: ${p.summary}')
         .join('\n');
 
+    final culturalSetting = _inferCulturalSetting(
+      preferences.deviceCountry,
+      preferences.motherTongue,
+    );
+
     return '''Expand this story outline into a simple picture-book narrative for toddlers (ages 2-4).
 
 OUTLINE:
@@ -682,8 +824,9 @@ INSTRUCTIONS:
 4. Focus on concrete, familiar concepts: colors, animals, simple emotions, basic actions
 5. Language: ${preferences.motherTongue}
 6. Make it playful, warm, and reassuring
-7. Build toward a simple lesson about ${preferences.values?.join(", ") ?? "kindness"}
-8. Extract 3-5 vocabulary words from the story for learning
+7. Set the story authentically in a $culturalSetting environment with locally-recognizable objects, places, and cultural references a child might see
+8. Build toward a simple lesson about ${preferences.values?.join(", ") ?? "kindness"}
+9. Extract 3-5 vocabulary words from the story for learning
 
 VOCABULARY EXTRACTION CRITERIA:
 - Select only simple, concrete nouns or basic verbs (e.g., jump, red, bird)
@@ -711,6 +854,11 @@ Expand the story now.''';
         .map((p) => 'Page ${p.pageNumber}: ${p.summary}')
         .join('\n');
 
+    final culturalSetting = _inferCulturalSetting(
+      preferences.deviceCountry,
+      preferences.motherTongue,
+    );
+
     return '''Expand this story outline into full narrative text for early readers (ages 5-7).
 
 OUTLINE:
@@ -729,8 +877,9 @@ INSTRUCTIONS:
 3. Language: ${preferences.motherTongue}
 4. Keep age-appropriate (5-7 years) and fun
 5. Create smooth transitions between pages
-6. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
-7. Extract 8-12 vocabulary words from the story for learning
+6. Set the story authentically in a $culturalSetting environment with locally-recognizable places, food, objects, and cultural customs
+7. Build toward the story's lesson about ${preferences.values?.join(", ") ?? "kindness"}
+8. Extract 8-12 vocabulary words from the story for learning
 
 VOCABULARY EXTRACTION CRITERIA:
 - Select meaningful nouns, verbs, or adjectives from the narrative
