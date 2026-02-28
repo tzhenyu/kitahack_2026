@@ -325,13 +325,13 @@ class _StoryContent extends StatelessWidget {
               final hasAudio =
                   vm.currentPage?.audioUrl != null &&
                   vm.currentPage!.audioUrl!.isNotEmpty;
-              
+
               Logger.info(
                 'Audio button check - Page ${vm.currentPageIndex}: '
                 'audioUrl=${vm.currentPage?.audioUrl ?? "NULL"}, '
                 'hasAudio=$hasAudio',
               );
-              
+
               if (!hasAudio) return const SizedBox.shrink();
               return Material(
                 color: Colors.black45,
