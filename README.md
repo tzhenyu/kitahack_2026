@@ -9,7 +9,7 @@ Young children worldwide are increasingly exposed to fast-paced, attention-grabb
 - **Cultural Disconnect** – Most children’s content is Western-centric and poorly reflects local language, culture, or environment.
 - **Technoference** – Device use unintentionally reduces parent–child interaction and parental awareness of learning progress.
 
-Jambat addresses these issues by combining **AI-generated, culturally relevant stories**, **lightweight interactive activities**, and **parent-focused feedback**, promoting healthier digital habits and “brainrot-free” learning.
+Jambat addresses these issues by combining **AI-generated, culturally relevant stories**, **lightweight interactive activities**, and **parent-focused feedback**, promoting healthier digital habits and learning.
 
 Jambat supports SDG 3.4 by addressing early childhood risk factors associated with poor mental well-being, including excessive passive screen consumption, overstimulation, and reduced parent–child interaction.
 
