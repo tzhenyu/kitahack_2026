@@ -349,6 +349,7 @@ class FirestoreStoryRepository implements StoryRepository {
         'session_type': sanitizedMap['session_type'] as String,
         'ready': sanitizedMap['ready'] as bool,
         'priority': sanitizedMap['priority'] as int,
+        'completed': false,
         'created_at': FieldValue.serverTimestamp(),
       };
 
